@@ -42,7 +42,7 @@ if ($Verify) {
     if (Select-String -LiteralPath $report -Pattern '^FAIL ' -Quiet) { throw 'La comprobacion grafica ha detectado un error.' }
 }
 if ($Package) {
-    $destination = Join-Path $repo 'dist\Galaga3D-Anterior-Naves'
+    $destination = Join-Path $repo 'dist\Galaga3D-Final'
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
     Copy-Item -LiteralPath $executable -Destination $destination -Force
     $packagedMesa = Join-Path $destination 'opengl32.dll'
@@ -75,6 +75,7 @@ if ($Package) {
         Copy-Item -LiteralPath (Join-Path $source 'third_party\mesa\README.md') -Destination (Join-Path $licenses 'MESA-ORIGEN.md') -Force
     }
     Copy-Item -LiteralPath (Join-Path $repo 'README.md') -Destination (Join-Path $destination 'LEEME.md') -Force
+    Copy-Item -LiteralPath (Join-Path $repo 'Capturas_final') -Destination $destination -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $repo 'INICIAR.cmd') -Destination $destination -Force
     Write-Output "Demo lista: $destination\Galaga3D.exe"
 }

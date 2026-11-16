@@ -3,8 +3,13 @@ in vec3 worldPosition;
 in vec3 worldNormal;
 in vec4 vertexColor;
 in vec2 surfaceMaterial;
+in vec3 localPosition;
 uniform vec3 eye;
 uniform vec4 tint;
+uniform vec3 skinColor;
+uniform vec3 skinAccent;
+uniform float skinAmount;
+uniform int skinPattern;
 
 // GL-6, pp. 18, 38 and 49-52. Lighting is evaluated in world coordinates.
 struct Light {
@@ -28,6 +33,19 @@ void main() {
     vec3 lightDirection = normalize(light.position.xyz - worldPosition * light.position.w);
     vec3 viewDirection = normalize(eye - worldPosition);
     vec3 base = vertexColor.rgb * tint.rgb;
+    float painted = 0.0;
+    float stripe = 0.0;
+    if(skinAmount > 0.0) {
+        float highest = max(vertexColor.r,max(vertexColor.g,vertexColor.b));
+        float lowest = min(vertexColor.r,min(vertexColor.g,vertexColor.b));
+        bool cockpit = vertexColor.b > 0.5 && vertexColor.g > vertexColor.b * 0.70 && localPosition.z > 0.08;
+        bool engine = localPosition.y < -0.35 && vertexColor.r > vertexColor.g * 1.4 && vertexColor.g > vertexColor.b * 1.5;
+        painted = (highest-lowest > 0.16 && highest > 0.18 && !cockpit && !engine) ? 1.0 : 0.0;
+        float bands = localPosition.y * (skinPattern==8 ? 4.0 : 3.0) + abs(localPosition.x) * 1.7;
+        stripe = smoothstep(0.74,0.80,fract(bands + float(skinPattern) * 0.11));
+        vec3 paint = mix(skinColor,skinAccent,stripe) * (0.67 + highest * 0.33);
+        base = mix(base,paint * tint.rgb,painted * skinAmount);
+    }
 
     vec3 emissive = material.emission * base;
     vec3 ambient = material.ambient * base * ambientLight;
@@ -40,6 +58,9 @@ void main() {
         float highlight = pow(max(dot(reflected, viewDirection), 0.0), material.shininess * surfaceMaterial.y);
         specular = material.specular * base * light.specular * highlight * surfaceMaterial.x;
     }
-    outColor = vec4(clamp(emissive + ambient + diffuse + specular, 0.0, 1.0),
+    float edge = pow(1.0-max(dot(n,viewDirection),0.0),2.5);
+    vec3 rim = skinAmount * (skinAccent * edge * (0.10 + painted * 0.26)
+               + skinColor * painted * (0.035 + stripe * 0.07));
+    outColor = vec4(clamp(emissive + ambient + diffuse + specular + rim, 0.0, 1.0),
                     vertexColor.a * tint.a);
 }

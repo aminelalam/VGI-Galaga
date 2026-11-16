@@ -24,8 +24,8 @@
 BEGIN_MESSAGE_MAP(CEntornVGIApp, CWinAppEx)
 	ON_COMMAND(ID_APP_ABOUT, &CEntornVGIApp::OnAppAbout)
 	// Comandos de documento estándar basados en archivo
-	ON_COMMAND(ID_FILE_NEW, &CWinAppEx::OnFileNew)
-	ON_COMMAND(ID_FILE_OPEN, &CWinAppEx::OnFileOpen)
+	ON_COMMAND(ID_FILE_NEW, &CEntornVGIApp::OnSingleFileNew)
+	ON_COMMAND(ID_FILE_OPEN, &CEntornVGIApp::OnSingleFileOpen)
 	// Comando de configuración de impresión estándar
 	ON_COMMAND(ID_FILE_PRINT_SETUP, &CWinAppEx::OnFilePrintSetup)
 END_MESSAGE_MAP()
@@ -65,6 +65,19 @@ CEntornVGIApp theApp;
 
 BOOL CEntornVGIApp::InitInstance()
 {
+    const bool verifyRendering = CString(GetCommandLineW()).Find(L"/verify-render") >= 0;
+    if (!verifyRendering) {
+        // Un unico propietario del perfil por sesion de Windows.
+        SetLastError(ERROR_SUCCESS);
+        singleInstanceMutex = CreateMutexW(nullptr, FALSE, L"Local\\VGI.Galaga3D.RogueSectors");
+        const DWORD mutexError = GetLastError();
+        if (!singleInstanceMutex) return FALSE;
+        if (mutexError == ERROR_ALREADY_EXISTS) {
+            CloseHandle(singleInstanceMutex);
+            singleInstanceMutex = nullptr;
+            return FALSE;
+        }
+    }
     SetCurrentDirectoryW(galaga::Renderer2D::executableDirectory().c_str());
     std::ofstream startup("startup.log");startup << "InitInstance" << std::endl;
 	// Windows XP requiere InitCommonControlsEx() si un manifiesto de
@@ -87,6 +100,7 @@ BOOL CEntornVGIApp::InitInstance()
 		AfxMessageBox(IDP_OLE_INIT_FAILED);
 		return FALSE;
 	}
+    oleInitialized = true;
 
 	AfxEnableControlContainer();
 
@@ -102,7 +116,7 @@ BOOL CEntornVGIApp::InitInstance()
 	// Cambie la clave del Registro en la que se almacena la configuración
 	// TODO: debe modificar esta cadena para que contenga información correcta
 	// como el nombre de su compañía u organización
-	SetRegistryKey(_T("VGI Galaga3D Demo"));
+	SetRegistryKey(_T("VGI Galaga3D Rogue"));
 	LoadStdProfileSettings(4);  // Cargar opciones de archivo INI estándar (incluidas las de la lista MRU)
 
 
@@ -164,8 +178,8 @@ BOOL CEntornVGIApp::InitInstance()
         pMainFrame->DestroyWindow();
         return FALSE;
     }
-    pMainFrame->SetTitle(L"Galaga 3D");
-    if(auto child=pMainFrame->MDIGetActive())if(auto doc=child->GetActiveDocument())doc->SetTitle(L"Galaga 3D");
+    pMainFrame->SetTitle(L"Galaga 3D - Rogue Sectors");
+    if(auto child=pMainFrame->MDIGetActive())if(auto doc=child->GetActiveDocument())doc->SetTitle(L"Galaga 3D - Rogue Sectors");
     pMainFrame->ShowWindow(m_nCmdShow);
     pMainFrame->SetWindowPos(nullptr,0,0,1320,840,SWP_NOMOVE|SWP_NOZORDER);
     if(auto child=pMainFrame->MDIGetActive()){child->MDIMaximize();if(auto view=child->GetActiveView())view->SetFocus();}
@@ -176,11 +190,54 @@ BOOL CEntornVGIApp::InitInstance()
 
 int CEntornVGIApp::ExitInstance()
 {
-	//TODO: controlar recursos adicionales que se hayan podido agregar
-	AfxOleTerm(FALSE);
+	if (oleInitialized) {
+        AfxOleTerm(FALSE);
+        oleInitialized = false;
+    }
 
 	int result=CWinAppEx::ExitInstance();
+    if (singleInstanceMutex) {
+        CloseHandle(singleInstanceMutex);
+        singleInstanceMutex = nullptr;
+    }
     return verificationExitCode>=0?verificationExitCode:result;
+}
+
+bool CEntornVGIApp::ActivateExistingDocument()
+{
+    POSITION templatePosition = GetFirstDocTemplatePosition();
+    while (templatePosition) {
+        CDocTemplate* documentTemplate = GetNextDocTemplate(templatePosition);
+        POSITION documentPosition = documentTemplate->GetFirstDocPosition();
+        if (!documentPosition) continue;
+        CDocument* document = documentTemplate->GetNextDoc(documentPosition);
+        POSITION viewPosition = document->GetFirstViewPosition();
+        if (viewPosition) {
+            CView* view = document->GetNextView(viewPosition);
+            if (CFrameWnd* frame = view->GetParentFrame()) {
+                if (CMDIChildWnd* child = DYNAMIC_DOWNCAST(CMDIChildWnd, frame)) child->MDIActivate();
+                frame->ActivateFrame(SW_RESTORE);
+            }
+            if (m_pMainWnd) {
+                if (m_pMainWnd->IsIconic()) m_pMainWnd->ShowWindow(SW_RESTORE);
+                m_pMainWnd->SetForegroundWindow();
+            }
+            view->SetFocus();
+        }
+        // Incluso durante la creacion de una vista, no duplicamos el documento.
+        return true;
+    }
+    return false;
+}
+
+void CEntornVGIApp::OnSingleFileNew()
+{
+    if (!ActivateExistingDocument()) CWinAppEx::OnFileNew();
+}
+
+void CEntornVGIApp::OnSingleFileOpen()
+{
+    if (!ActivateExistingDocument()) CWinAppEx::OnFileOpen();
 }
 
 // Controladores de mensajes de CEntornVGIApp

@@ -13,11 +13,13 @@ out vec3 worldPosition;
 out vec3 worldNormal;
 out vec4 vertexColor;
 out vec2 surfaceMaterial;
+out vec3 localPosition;
 void main() {
     vec4 world = model * vec4(position, 1.0);
     worldPosition = world.xyz;
     worldNormal = normalMatrix * normal;
     vertexColor = color;
     surfaceMaterial = surface;
+    localPosition = position;
     gl_Position = projection * view * world;
 }

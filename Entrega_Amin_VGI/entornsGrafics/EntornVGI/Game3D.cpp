@@ -6,6 +6,18 @@ namespace galaga {
 namespace {
 struct Point3 { float x, y, z; };
 
+std::uint32_t randomNext(std::uint32_t& state) {
+    if (!state) state = 0xA17E5u;
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return state;
+}
+
+int difficultyCycle(const Game3D& game) {
+    return game.rogueMode ? std::clamp((game.level - 1) / 4, 0, 20) : 0;
+}
+
 Point3 formationPosition(const Enemy& enemy, float time) {
     return {enemy.slot.x + std::sin(time * .7f + enemy.id) * .25f,
             enemy.slot.y + std::sin(time * .5f + enemy.id) * .6f,
@@ -76,6 +88,226 @@ float Bullet::forwardSpeed() const {
     return velocityY != 0 ? velocityY : (ally ? Game3D::PlayerShotSpeed : -Game3D::EnemyShotSpeed);
 }
 
+const char* Game3D::skinName(int index) {
+    static const char* names[]{"ORIGINAL", "ION CIAN", "CARMESI", "JADE", "AMATISTA",
+        "SOLAR", "GLACIAR", "OBSID ION", "SUPERNOVA"};
+    return names[std::clamp(index, 0, SkinCount - 1)];
+}
+
+const char* Game3D::moduleName(ModuleType type) {
+    static const char* names[]{"VACIO", "DANO", "CADENCIA", "REGENERACION", "CASCO",
+        "ARMADURA", "MOTOR", "MISILES"};
+    return names[std::clamp(int(type), 0, 7)];
+}
+
+const char* Game3D::moduleDescription(ModuleType type) {
+    static const char* descriptions[]{"RANURA DISPONIBLE", "+1 DANO POR NIVEL",
+        "RECARGA MAS RAPIDA", "+1.1 HP/S TRAS 5 S", "+25 HP Y REPARACION",
+        "REDUCE EL DANO RECIBIDO", "MAYOR VELOCIDAD DE VUELO", "MISIL POTENTE Y RECARGA CORTA"};
+    return descriptions[std::clamp(int(type), 0, 7)];
+}
+
+bool Game3D::skinUnlocked(int index) const {
+    return index >= 0 && index < SkinCount && (index == 0 || (profile.unlockedSkins & (1u << index)) != 0);
+}
+
+int Game3D::currentSkin() const {
+    const int selected = profile.selectedSkins[std::clamp(selectedShip, 0, 2)];
+    return skinUnlocked(selected) ? selected : 0;
+}
+
+int Game3D::modulePower(ModuleType type) const {
+    if (type == ModuleType::None || int(type) < 0 || int(type) > 7) return 0;
+    int power = 0;
+    for (const auto& slot : equipment)
+        if (slot.type == type) power += std::clamp(slot.tier, 0, 5);
+    return std::min(power, 15);
+}
+
+void Game3D::updateEquipment() {
+    const float oldMaximum = maxHealth;
+    maxHealth = 100.f + 25.f * modulePower(ModuleType::Hull);
+    health = std::clamp(health + std::max(0.f, maxHealth - oldMaximum), 0.f, maxHealth);
+    regenRate = 2.f + 1.1f * modulePower(ModuleType::Regen);
+}
+
+void Game3D::startRun(std::uint32_t seed) {
+    reset();
+    rogueMode = true;
+    runSeed = seed ? seed : 0xA17E5u;
+    runRng = runSeed;
+    weapon = Weapon::Single;
+    profile.runs = std::clamp(profile.runs, 0, 999999) + 1;
+    ++profile.revision;
+    statusMessage = "NUEVA EXPEDICION - NIVEL 1";
+    startSector();
+}
+
+void Game3D::startSector() {
+    phase = Phase::Playing;
+    const int position = (std::max(1, level) - 1) % 4;
+    wave = position == 0 ? 1 : position == 1 ? 2 : position == 2 ? 2 : 3;
+    invulnerable = std::max(invulnerable, 1.5f);
+    respawn = 0;
+    player = previousPlayer = {0, -4};
+    playerZ = previousPlayerZ = 0;
+    sparks.clear();
+    if (position == 2) startEvasion();
+    else if (position == 3) startBoss();
+    else startWave();
+}
+
+void Game3D::finishSector() {
+    if (!rogueMode || phase != Phase::Playing) return;
+    lastRewardCredits = 75 + std::min(level, 50) * 5 + (stage == Stage::Boss ? 100 : stage == Stage::Evasion ? 15 : 0);
+    profile.credits = std::min(1000000, std::clamp(profile.credits, 0, 1000000) + lastRewardCredits);
+    profile.bestLevel = std::max(profile.bestLevel, level);
+    ++profile.revision;
+    std::vector<ModuleType> available;
+    for (int value = 1; value <= 7; ++value)
+        if (modulePower(static_cast<ModuleType>(value)) < 5) available.push_back(static_cast<ModuleType>(value));
+    // Hay al menos cuatro tipos disponibles: solo caben tres modulos a la vez.
+    for (int i = 0; i < 3; ++i) {
+        const std::size_t index = i + randomNext(runRng) % (available.size() - i);
+        std::swap(available[std::size_t(i)], available[index]);
+        offers[std::size_t(i)] = available[std::size_t(i)];
+    }
+    phase = Phase::Upgrade;
+    bullets.clear();
+    obstacles.clear();
+    statusMessage = "NIVEL COMPLETADO - ELIGE UNA MEJORA";
+}
+
+void Game3D::chooseUpgrade(int index) {
+    if (phase != Phase::Upgrade || index < 0 || index >= 3) return;
+    const ModuleType type = offers[std::size_t(index)];
+    if (type == ModuleType::None || int(type) < 1 || int(type) > 7) return;
+    ModuleSlot* destination = nullptr;
+    for (auto& slot : equipment) if (slot.type == type) { destination = &slot; break; }
+    if (destination && destination->tier >= 5) {
+        statusMessage = "MODULO AL MAXIMO - ELIGE OTRA MEJORA";
+        return;
+    }
+    if (destination) ++destination->tier;
+    else {
+        if (equipment[std::clamp(activeEquipSlot, 0, 2)].type == ModuleType::None)
+            destination = &equipment[std::clamp(activeEquipSlot, 0, 2)];
+        if (!destination) for (auto& slot : equipment)
+            if (slot.type == ModuleType::None) { destination = &slot; break; }
+        if (!destination) destination = &equipment[std::clamp(activeEquipSlot, 0, 2)];
+        *destination = {type, 1};
+    }
+    updateEquipment();
+    offers.fill(ModuleType::None);
+    level = std::min(1000000, level + 1);
+    statusMessage = std::string(moduleName(type)) + " INSTALADO - NIVEL " + std::to_string(level);
+    startSector();
+}
+
+void Game3D::selectEquipSlot(int index) {
+    if (phase == Phase::Upgrade && index >= 0 && index < 3) activeEquipSlot = index;
+}
+
+void Game3D::skipUpgrade() {
+    if (phase != Phase::Upgrade) return;
+    offers.fill(ModuleType::None);
+    level = std::min(1000000, level + 1);
+    statusMessage = "EQUIPO CONSERVADO - NIVEL " + std::to_string(level);
+    startSector();
+}
+
+void Game3D::openHangar() {
+    if (phase != Phase::Menu) return;
+    phase = Phase::Hangar;
+    statusMessage = "ELIGE NAVE Y EQUIPA UNA SKIN DESBLOQUEADA";
+}
+
+void Game3D::openSlots() {
+    if (phase != Phase::Menu && phase != Phase::Hangar) return;
+    panelReturn = phase;
+    phase = Phase::Slots;
+    slotRewardSkin = -1;
+    slotRewardCredits = 0;
+    slotTime = 0;
+    statusMessage = "PREMIOS COSMETICOS - SOLO CREDITOS DEL JUEGO";
+}
+
+void Game3D::closePanel() {
+    if (phase == Phase::Slots) {
+        if (slotSpinning) { statusMessage = "ESPERA A QUE TERMINEN LOS RODILLOS"; return; }
+        phase = panelReturn == Phase::Hangar ? Phase::Hangar : Phase::Menu;
+        panelReturn = Phase::Menu;
+    } else if (phase == Phase::Hangar) phase = Phase::Menu;
+}
+
+void Game3D::cycleSkin(int direction) {
+    if ((phase != Phase::Hangar && phase != Phase::Menu) || direction == 0) return;
+    const int step = direction > 0 ? 1 : -1;
+    int selected = currentSkin();
+    for (int attempt = 0; attempt < SkinCount; ++attempt) {
+        selected = (selected + SkinCount + step) % SkinCount;
+        if (skinUnlocked(selected)) break;
+    }
+    const int ship = std::clamp(selectedShip, 0, 2);
+    if (profile.selectedSkins[ship] != selected) {
+        profile.selectedSkins[ship] = selected;
+        ++profile.revision;
+    }
+    statusMessage = std::string("SKIN EQUIPADA: ") + skinName(selected);
+}
+
+void Game3D::spinSlots() {
+    if (phase != Phase::Slots || slotSpinning) return;
+    if (profile.credits < SlotCost) {
+        statusMessage = "NECESITAS 60 CREDITOS - CONSIGUELOS SUPERANDO NIVELES";
+        return;
+    }
+    profile.credits -= SlotCost;
+    profile.spins = std::clamp(profile.spins, 0, 999999) + 1;
+    profile.pity = std::clamp(profile.pity, 0, 2) + 1;
+    std::vector<int> locked;
+    for (int skin = 1; skin < SkinCount; ++skin) if (!skinUnlocked(skin)) locked.push_back(skin);
+    const unsigned roll = randomNext(profile.rngState) % 100;
+    const bool guarantee = !locked.empty() && profile.pity >= 3;
+    slotRewardSkin = -1;
+    slotRewardCredits = 0;
+    if (guarantee || roll < 68) {
+        const int skin = guarantee ? locked[randomNext(profile.rngState) % locked.size()] :
+            1 + int(randomNext(profile.rngState) % (SkinCount - 1));
+        reels = {skin, skin, skin};
+        if (!skinUnlocked(skin)) {
+            profile.unlockedSkins |= 1u << skin;
+            profile.pity = 0;
+            slotRewardSkin = skin;
+        } else slotRewardCredits = 35;
+    } else {
+        slotRewardCredits = 30 + int(randomNext(profile.rngState) % 5) * 20;
+        for (auto& reel : reels) reel = int(randomNext(profile.rngState) % SkinCount);
+        if (reels[0] == reels[1] && reels[1] == reels[2]) reels[2] = (reels[2] + 1) % SkinCount;
+    }
+    profile.credits = std::min(1000000, std::clamp(profile.credits, 0, 1000000) + slotRewardCredits);
+    const std::uint32_t completeCollection = (1u << SkinCount) - 1u;
+    if ((profile.unlockedSkins & completeCollection) == completeCollection) profile.pity = 0;
+    // Cobro y premio son atomicos: cerrar la app durante el giro no los duplica.
+    ++profile.revision;
+    slotSpinning = true;
+    slotTime = 0;
+    statusMessage = "RODILLOS EN MARCHA...";
+}
+
+void Game3D::advanceUi(float dt) {
+    if (!std::isfinite(dt) || dt <= 0) return;
+    uiTime = std::fmod(uiTime + dt, 36000.f);
+    if (!slotSpinning) return;
+    slotTime += dt;
+    if (slotTime >= 2.2f) {
+        slotSpinning = false;
+        slotTime = 2.2f;
+        statusMessage = slotRewardSkin >= 0 ? std::string("NUEVA SKIN: ") + skinName(slotRewardSkin) :
+            std::string("PREMIO: ") + std::to_string(slotRewardCredits) + " CREDITOS";
+    }
+}
+
 const Enemy* Game3D::aimTarget() const {
     const Enemy* target = nullptr;
     float bestDistance = 1e9f;
@@ -96,10 +328,12 @@ const Enemy* Game3D::aimTarget() const {
 void Game3D::reset() {
     const int ship = selectedShip, record = std::max(bestScore, score);
     const Weapon selectedWeapon = weapon;
+    const PlayerProfile savedProfile = profile;
     *this = Game3D{};
     selectedShip = std::clamp(ship, 0, 2);
     bestScore = record;
     weapon = selectedWeapon;
+    profile = savedProfile;
     phase = Phase::Playing;
     startWave();
 }
@@ -107,14 +341,16 @@ void Game3D::reset() {
 void Game3D::returnToMenu() {
     const int ship = selectedShip, record = std::max(bestScore, score);
     const Weapon selectedWeapon = weapon;
+    const PlayerProfile savedProfile = profile;
     *this = Game3D{};
     selectedShip = std::clamp(ship, 0, 2);
     bestScore = record;
     weapon = selectedWeapon;
+    profile = savedProfile;
 }
 
 void Game3D::selectShip(int ship) {
-    if (phase == Phase::Menu && ship >= 0 && ship < 3) selectedShip = ship;
+    if ((phase == Phase::Menu || phase == Phase::Hangar) && ship >= 0 && ship < 3) selectedShip = ship;
 }
 
 void Game3D::selectWeapon(int index) {
@@ -140,13 +376,15 @@ void Game3D::startWave() {
     nextAttacker = 0;
     enemyFireClock = 3.8f;
     diveClock = 5.f;
-    const int columns = wave + 3;
+    const int cycle = difficultyCycle(*this);
+    const int columns = rogueMode ? std::clamp(wave + 3 + cycle, 4, 6) : wave + 3;
     for (int row = 0; row < 3; ++row) {
         for (int column = 0; column < columns; ++column) {
             Enemy enemy;
             enemy.id = nextId++;
             enemy.type = row == 2 ? 1 : 0;
-            enemy.hp = enemy.maxHp = wave == 3 && enemy.type == 1 ? 2 : 1;
+            enemy.hp = enemy.maxHp = rogueMode ? 1 + std::min(cycle / 2, 7) +
+                (enemy.type == 1 ? 1 + std::min(cycle / 3, 4) : 0) : wave == 3 && enemy.type == 1 ? 2 : 1;
             enemy.slot = {(column - (columns - 1) * .5f) * 2.5f, 15.f + row * 5.f};
             enemy.slotZ = -1.8f + row * 2.7f;
             const float side = column % 2 == 0 ? -1.f : 1.f;
@@ -163,7 +401,7 @@ void Game3D::startWave() {
 void Game3D::startEvasion() {
     stage = Stage::Evasion;
     stageTime = 0;
-    stageDuration = wave == 1 ? 12.f : 15.f;
+    stageDuration = rogueMode ? 10.f + 1.5f * std::min(difficultyCycle(*this), 5) : wave == 1 ? 12.f : 15.f;
     enemies.clear();
     bullets.clear();
     obstacles.clear();
@@ -181,6 +419,7 @@ void Game3D::startBoss() {
     obstacles.clear();
     enemyFireClock = 3.5f;
     bossOrbit = 0;
+    if (rogueMode) bossMaxHealth = 36 + 18 * std::min(difficultyCycle(*this), 18);
     bossHealth = bossMaxHealth;
     Enemy boss;
     boss.id = nextId++;
@@ -218,6 +457,7 @@ float Game3D::hitTime3D(Vec2 a0, Vec2 a1, float za0, float za1,
 }
 
 void Game3D::addEffect(Vec2 pos, float z, bool playerHit, float size) {
+    if (sparks.size() >= 128) sparks.erase(sparks.begin());
     sparks.push_back({pos, 0, playerHit, z, .55f, size});
 }
 
@@ -226,14 +466,22 @@ void Game3D::clearCombo() {
     multiplier = 1;
 }
 
-void Game3D::damage() {
-    if (invulnerable > 0 || respawn > 0 || lives <= 0) return;
-    --lives;
+void Game3D::damage(float amount) {
+    if (invulnerable > 0 || respawn > 0 || lives <= 0 || (rogueMode && health <= 0)) return;
+    if (rogueMode) {
+        const float reduction = std::min(.55f, .09f * modulePower(ModuleType::Armour));
+        health = std::max(0.f, health - amount * (1.f - reduction));
+        regenDelay = 5.f;
+        invulnerable = .7f;
+        if (health <= 0) lives = 0;
+    } else {
+        --lives;
+        respawn = .7f;
+        invulnerable = 1.8f;
+    }
     damageFlash = .35f;
     clearCombo();
     addEffect(player, playerZ, true, 1.2f);
-    respawn = .7f;
-    invulnerable = 1.8f;
 }
 
 void Game3D::firePlayer(Weapon mode) {
@@ -247,10 +495,11 @@ void Game3D::firePlayer(Weapon mode) {
         shot.previous = shot.pos;
         shot.z = shot.previousZ = playerZ;
         shot.kind = static_cast<int>(mode);
+        if (rogueMode) shot.damage += modulePower(ModuleType::Damage);
         shot.velocityX = mode == Weapon::Triple ? spread * 2.8f : 0;
         shot.velocityY = std::sqrt(PlayerShotSpeed * PlayerShotSpeed - shot.velocityX * shot.velocityX);
         if (mode == Weapon::Missile) {
-            shot.damage = 4;
+            shot.damage = 4 + (rogueMode ? modulePower(ModuleType::Damage) + 2 * modulePower(ModuleType::Missile) : 0);
             shot.radius = .24f;
             shot.velocityY = 23.f;
             if (const Enemy* target = aimTarget()) {
@@ -289,18 +538,19 @@ void Game3D::movePlayer(const Input& input, float dt) {
         dx /= length;
         dz /= length;
     }
-    player.x = std::clamp(player.x + dx * 6.f * dt, -PlayerLimitX, PlayerLimitX);
-    playerZ = std::clamp(playerZ + dz * 6.f * dt, PlayerMinZ, PlayerMaxZ);
+    const float flightSpeed = rogueMode ? std::min(9.5f, 6.f * (1.f + .08f * modulePower(ModuleType::Engine))) : 6.f;
+    player.x = std::clamp(player.x + dx * flightSpeed * dt, -PlayerLimitX, PlayerLimitX);
+    playerZ = std::clamp(playerZ + dz * flightSpeed * dt, PlayerMinZ, PlayerMaxZ);
     if (stage == Stage::Evasion) return;
     const auto active = std::count_if(bullets.begin(), bullets.end(), [](const Bullet& bullet) { return bullet.alive && bullet.ally; });
     if (active >= 48) return;
     if (input.fire && fireClock == 0) {
         firePlayer(weapon);
-        fireClock = weaponCadence(weapon);
+        fireClock = weaponCadence(weapon) / (rogueMode ? 1.f + .16f * modulePower(ModuleType::FireRate) : 1.f);
     }
     if (input.special && specialCooldown == 0) {
         firePlayer(Weapon::Missile);
-        specialCooldown = 4.f;
+        specialCooldown = rogueMode ? std::max(1.5f, 4.f / (1.f + .22f * modulePower(ModuleType::Missile))) : 4.f;
     }
 }
 
@@ -324,12 +574,13 @@ void Game3D::fireEnemy(const Enemy& enemy, float offsetX, float offsetZ) {
 }
 
 void Game3D::moveEnemies(float dt) {
+    const float speedScale = rogueMode ? 1.f + .07f * std::min(difficultyCycle(*this), 8) : 1.f;
     for (auto& enemy : enemies) {
         enemy.previous = enemy.pos;
         enemy.previousZ = enemy.z;
         enemy.velocityX = enemy.velocityY = enemy.velocityZ = 0;
         if (!enemy.alive) continue;
-        enemy.timer += dt;
+        enemy.timer += dt * speedScale;
         enemy.hitFlash = std::max(0.f, enemy.hitFlash - dt);
         if (enemy.timer < 0) continue;
         const Point3 start{enemy.start.x, enemy.start.y, enemy.startZ};
@@ -343,7 +594,7 @@ void Game3D::moveEnemies(float dt) {
         } else if (enemy.type == 2) {
             const float speed = bossHealth <= bossMaxHealth / 2 ? .6f : .4f;
             // Integrating the phase avoids a position jump when the boss accelerates.
-            bossOrbit += speed * dt;
+            bossOrbit += speed * dt * speedScale;
             enemy.pos = {std::sin(bossOrbit) * 4.8f, 24.f + std::sin(enemy.timer * .3f) * 2.f};
             enemy.z = 1.1f + std::sin(enemy.timer * .55f) * 2.1f;
             enemy.phase = enemyFireClock < .65f ? EnemyPhase::Warning : EnemyPhase::Formation;
@@ -389,6 +640,7 @@ void Game3D::moveEnemies(float dt) {
             break;
         }
         enemyFireClock = stage == Stage::Boss ? 1.9f : 2.6f - wave * .3f;
+        if (rogueMode) enemyFireClock = std::max(.8f, enemyFireClock / (1.f + .1f * difficultyCycle(*this)));
     }
     if (stage != Stage::Combat) return;
     diveClock -= dt;
@@ -405,6 +657,7 @@ void Game3D::moveEnemies(float dt) {
         }
     }
     diveClock = 3.6f - wave * .4f;
+    if (rogueMode) diveClock = std::max(1.4f, diveClock / (1.f + .09f * difficultyCycle(*this)));
 }
 
 void Game3D::moveObstacles(float dt) {
@@ -428,11 +681,12 @@ void Game3D::moveObstacles(float dt) {
                 obstacle.id = nextId++;
                 obstacle.pos = obstacle.previous = {(column - 2) * 3.f + offsetX, 40.f};
                 obstacle.z = obstacle.previousZ = -2.35f + row * 3.f + offsetZ;
+                if (rogueMode) obstacle.velocityY *= 1.f + .04f * std::min(difficultyCycle(*this), 6);
                 obstacles.push_back(obstacle);
             }
         }
         ++obstacleBurst;
-        obstacleClock = 1.8f;
+        obstacleClock = rogueMode ? std::max(1.45f, 1.8f / (1.f + .04f * difficultyCycle(*this))) : 1.8f;
     }
     for (auto& obstacle : obstacles) {
         obstacle.previous = obstacle.pos;
@@ -524,7 +778,7 @@ void Game3D::resolveContacts(float dt) {
         } else if (contact.kind == Kind::EnemyPlayer) {
             auto& enemy = enemies[contact.first];
             if (!enemy.alive) continue;
-            damage();
+            damage(30.f);
             if (enemy.type != 2) {
                 enemy.alive = false;
                 ++kills;
@@ -534,7 +788,7 @@ void Game3D::resolveContacts(float dt) {
             auto& obstacle = obstacles[contact.first];
             if (!obstacle.alive) continue;
             obstacle.alive = false;
-            damage();
+            damage(30.f);
             addEffect(obstacle.pos, obstacle.z, false, 1.4f);
         }
     }
@@ -542,6 +796,19 @@ void Game3D::resolveContacts(float dt) {
 
 void Game3D::update(const Input& input, float dt) {
     if (phase != Phase::Playing || !std::isfinite(dt) || dt <= 0) return;
+    if (rogueMode && health <= 0) {
+        health = 0;
+        lives = 0;
+        phase = Phase::Defeat;
+        bullets.clear();
+        return;
+    }
+    if (rogueMode) {
+        const float waiting = regenDelay;
+        regenDelay = std::max(0.f, regenDelay - dt);
+        const float activeTime = std::max(0.f, dt - waiting);
+        health = std::min(maxHealth, health + regenRate * activeTime);
+    }
     time += dt;
     stageTime += dt;
     damageFlash = std::max(0.f, damageFlash - dt);
@@ -580,6 +847,9 @@ void Game3D::update(const Input& input, float dt) {
     // Defeat has priority even when a final hit or stage timer expires in this step.
     if (lives == 0) {
         phase = Phase::Defeat;
+    } else if (rogueMode) {
+        if ((stage == Stage::Evasion && stageTime >= stageDuration) ||
+            (stage != Stage::Evasion && remaining() == 0)) finishSector();
     } else if (stage == Stage::Evasion && stageTime >= stageDuration) {
         ++wave;
         startWave();

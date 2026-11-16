@@ -53,6 +53,10 @@ public:
     void ClearGameInput();
     void GameKeyDown(UINT key, UINT flags);
     void GameTick();
+    void SaveRogueProfile();
+    unsigned savedProfileRevision = 0;
+    int savedRogueRecord = 0;
+    bool profilePersistenceReady = false;
     bool VerifyDemoRendering();
     afx_msg void OnGameDemo();
     afx_msg void OnGameEnvironment();

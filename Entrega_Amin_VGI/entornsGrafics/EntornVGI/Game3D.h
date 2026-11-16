@@ -1,12 +1,25 @@
 #pragma once
+#include <array>
+#include <cstdint>
+#include <string>
 #include <vector>
 
 namespace galaga {
 inline constexpr float EnemyHitRadius = .76f;
 struct Vec2 { float x = 0, y = 0; };
-enum class Phase { Menu, Playing, Paused, Victory, Defeat };
+enum class Phase { Menu, Playing, Paused, Victory, Defeat, Upgrade, Hangar, Slots };
 enum class Stage { Combat, Evasion, Boss };
 enum class Weapon { Single, Double, Triple, Missile };
+enum class ModuleType { None, Damage, FireRate, Regen, Hull, Armour, Engine, Missile };
+struct ModuleSlot { ModuleType type = ModuleType::None; int tier = 0; };
+struct PlayerProfile {
+    int credits = 120;
+    std::uint32_t unlockedSkins = 1;
+    std::array<int, 3> selectedSkins{};
+    int bestLevel = 0, runs = 0, spins = 0, pity = 0;
+    std::uint32_t rngState = 0xA17E5u;
+    unsigned revision = 0;
+};
 enum class EnemyPhase { Entering, Formation, Warning, Diving, Returning };
 struct Input {
     bool left = false, right = false, fire = false;
@@ -69,6 +82,7 @@ public:
     static constexpr float PlayerLimitX = 7.68f;
     static constexpr float PlayerMinZ = -3.2f;
     static constexpr float PlayerMaxZ = 4.6f;
+    static constexpr int SkinCount = 9, SlotCost = 60;
     Phase phase = Phase::Menu;
     Stage stage = Stage::Combat;
     Weapon weapon = Weapon::Single;
@@ -80,11 +94,40 @@ public:
     float time = 0, stageTime = 0, stageDuration = 0;
     float invulnerable = 1.5f, respawn = 0, specialCooldown = 0;
     float damageFlash = 0;
+    PlayerProfile profile;
+    bool rogueMode = false;
+    int level = 1;
+    float health = 100, maxHealth = 100, regenDelay = 0, regenRate = 2, uiTime = 0;
+    std::array<ModuleSlot, 3> equipment{};
+    std::array<ModuleType, 3> offers{};
+    int activeEquipSlot = 0, lastRewardCredits = 0;
+    bool slotSpinning = false;
+    float slotTime = 0;
+    std::array<int, 3> reels{};
+    int slotRewardSkin = -1, slotRewardCredits = 0;
+    std::string statusMessage;
+    std::uint32_t runSeed = 1;
     std::vector<Enemy> enemies;
     std::vector<Bullet> bullets;
     std::vector<Spark> sparks;
     std::vector<Obstacle> obstacles;
     void reset();
+    void startRun(std::uint32_t seed);
+    void chooseUpgrade(int index);
+    void skipUpgrade();
+    void selectEquipSlot(int index);
+    void openHangar();
+    void openSlots();
+    void closePanel();
+    void cycleSkin(int direction);
+    void spinSlots();
+    void advanceUi(float dt);
+    int currentSkin() const;
+    bool skinUnlocked(int index) const;
+    int modulePower(ModuleType type) const;
+    static const char* skinName(int index);
+    static const char* moduleName(ModuleType type);
+    static const char* moduleDescription(ModuleType type);
     void returnToMenu();
     void selectShip(int ship);
     void selectWeapon(int index);
@@ -108,8 +151,13 @@ private:
     void moveEnemies(float dt);
     void moveObstacles(float dt);
     void resolveContacts(float dt);
-    void damage();
+    void damage(float amount = 25.f);
     void clearCombo();
     void addEffect(Vec2 pos, float z, bool playerHit, float size);
+    std::uint32_t runRng = 1;
+    Phase panelReturn = Phase::Menu;
+    void startSector();
+    void finishSector();
+    void updateEquipment();
 };
 }

@@ -24,9 +24,32 @@ glm::mat4 transform(glm::vec3 position,glm::vec3 scale=glm::vec3(1),float angle=
     // Column vectors: scale locally, rotate locally, translate in world space.
     return glm::translate(glm::mat4(1),position)*glm::rotate(glm::mat4(1),angle,glm::vec3(0,0,1))*glm::scale(glm::mat4(1),scale);
 }
+struct Paint { glm::vec3 primary, accent; };
+Paint paintFor(int skin) {
+    static const Paint paints[] = {
+        {{1,1,1},{.12f,.8f,1}},
+        {{.08f,.82f,1},{.82f,1,1}},
+        {{1,.12f,.27f},{1,.72f,.22f}},
+        {{.10f,.92f,.42f},{.65f,1,.87f}},
+        {{.48f,.23f,.92f},{.2f,.9f,1}},
+        {{1,.55f,.08f},{1,.91f,.45f}},
+        {{.76f,.92f,1},{.12f,.43f,.76f}},
+        {{.15f,.19f,.27f},{1,.72f,.18f}},
+        {{.94f,.08f,.73f},{.3f,.55f,1}}
+    };
+    return paints[std::clamp(skin,0,Game3D::SkinCount-1)];
+}
+glm::vec3 sectorColor(const Game3D& game) {
+    static const glm::vec3 colors[]={{.1f,.73f,1.f},{.72f,.3f,1.f},{1.f,.55f,.12f},{.12f,1.f,.63f}};
+    return colors[((std::max(1,game.level)-1)/4)%4];
+}
+int shipSkin(const Game3D& game,int ship) {
+    const int selected=game.profile.selectedSkins[std::clamp(ship,0,2)];
+    return game.skinUnlocked(selected)?selected:0;
+}
 }
 void Renderer3D::initialize(){
-    if(!GLEW_VERSION_3_3)throw std::runtime_error("Falta el motor grafico incluido. Ejecuta build-demo.cmd o usa la carpeta completa dist/Galaga3D, con opengl32.dll.");
+    if(!GLEW_VERSION_3_3)throw std::runtime_error("Se necesita OpenGL 3.3. Usa build-demo.cmd -SoftwareRenderer para preparar el motor por software.");
     GLuint v=0,f=0;
     try{
         v=compileFile(GL_VERTEX_SHADER,L"galaga3d.vert");f=compileFile(GL_FRAGMENT_SHADER,L"galaga3d.frag");
@@ -46,10 +69,13 @@ void Renderer3D::initialize(){
         lightDiffuseLocation=uniform("light.diffuse");
         lightSpecularLocation=uniform("light.specular");
         ambientLightLocation=uniform("ambientLight");
-        models.initialize(Renderer2D::executableDirectory()/L"Recursos_Galaga3D"/L"modelos");hud.initialize();
+        skinColorLocation=uniform("skinColor");skinAccentLocation=uniform("skinAccent");
+        skinAmountLocation=uniform("skinAmount");skinPatternLocation=uniform("skinPattern");
+        models.initialize(Renderer2D::executableDirectory()/L"Recursos_Galaga3D"/L"modelos");
+        particles.initialize();hud.initialize();
     }catch(...){if(v)glDeleteShader(v);if(f)glDeleteShader(f);release();throw;}
 }
-void Renderer3D::release(){hud.release();models.release();if(program)glDeleteProgram(program);program=0;}
+void Renderer3D::release(){hud.release();particles.release();models.release();if(program)glDeleteProgram(program);program=0;}
 void Renderer3D::begin3D(){
     glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
     glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);
@@ -62,6 +88,8 @@ void Renderer3D::begin3D(){
     glUniform3f(lightDiffuseLocation,1.f,1.f,1.f);
     glUniform3f(lightSpecularLocation,1.f,1.f,1.f);
     glUniform3f(ambientLightLocation,1.f,1.f,1.f);
+    glUniform1f(skinAmountLocation,0.f);
+    glUniform1i(skinPatternLocation,0);
 }
 void Renderer3D::camera(bool menu,float playerX,float playerZ,bool cockpit){
     if(menu){eye={0,0,12};view=glm::lookAt(eye,glm::vec3(0),glm::vec3(0,1,0));projection=glm::ortho(-6.4f,6.4f,-3.6f,3.6f,.1f,40.f);}
@@ -79,7 +107,7 @@ void Renderer3D::camera(bool menu,float playerX,float playerZ,bool cockpit){
         projection=glm::perspective(glm::radians(42.f),1280.f/720.f,.1f,250.f);
     }
 }
-void Renderer3D::instance(const Mesh3D& mesh,const glm::mat4& model,glm::vec4 tint,float emission){
+void Renderer3D::instance(const Mesh3D& mesh,const glm::mat4& model,glm::vec4 tint,float emission,int skin){
     // No vertex uploads here. The same VAO/VBO is reused by every instance.
     const glm::mat3 normal=glm::transpose(glm::inverse(glm::mat3(model)));
     glUniformMatrix4fv(modelLocation,1,GL_FALSE,glm::value_ptr(model));
@@ -92,28 +120,50 @@ void Renderer3D::instance(const Mesh3D& mesh,const glm::mat4& model,glm::vec4 ti
     glUniform3f(diffuseLocation,.63f*reflected,.63f*reflected,.63f*reflected);
     glUniform3f(specularLocation,.16f*reflected,.16f*reflected,.16f*reflected);
     glUniform1f(shininessLocation,32.f);
+    const Paint paint=paintFor(skin);
+    glUniform3fv(skinColorLocation,1,glm::value_ptr(paint.primary));
+    glUniform3fv(skinAccentLocation,1,glm::value_ptr(paint.accent));
+    glUniform1f(skinAmountLocation,skin>0?1.f:0.f);
+    glUniform1i(skinPatternLocation,skin);
     mesh.draw();++draws;
 }
 void Renderer3D::draw(const Game3D& g,int width,int height){
     if(width<=0||height<=0||!program)return;
     const bool cockpit=g.stage==Stage::Evasion;
-    hud.background(g,width,height);camera(g.phase==Phase::Menu,g.player.x,g.playerZ,cockpit);begin3D();
+    const bool presentation=g.phase==Phase::Menu||g.phase==Phase::Hangar||g.phase==Phase::Slots;
+    const glm::vec3 accent=sectorColor(g);
+    hud.background(g,width,height);camera(presentation,g.player.x,g.playerZ,cockpit);
+    if(g.rogueMode&&!presentation&&g.damageFlash>0) {
+        const float intensity=std::min(1.f,g.damageFlash/.35f);
+        view=glm::translate(glm::mat4(1),glm::vec3(std::sin(g.time*105.f)*.055f*intensity,
+            std::cos(g.time*87.f)*.035f*intensity,0))*view;
+    }
+    begin3D();
     if(wireframeMode)glPolygonMode(GL_FRONT_AND_BACK,GL_LINE);
     if(g.phase==Phase::Menu){
         for(int i=0;i<3;++i){
             glm::mat4 model=glm::translate(glm::mat4(1),glm::vec3((i-1)*3.f,-.05f,0));
             model=glm::rotate(model,glm::radians(-18.f),glm::vec3(1,0,0));
-            model=glm::rotate(model,glm::radians(i==g.selectedShip?20.f:-12.f),glm::vec3(0,1,0));
+            const float turn=i==g.selectedShip?20.f+std::sin(g.uiTime*.6f)*6.f:-12.f;
+            model=glm::rotate(model,glm::radians(turn),glm::vec3(0,1,0));
             model=glm::scale(model,glm::vec3(1.2f));
-            instance(models.ships[i],model);
+            instance(models.ships[i],model,glm::vec4(1),0.f,shipSkin(g,i));
         }
-    }else{
+    }else if(g.phase==Phase::Hangar){
+        auto model=glm::translate(glm::mat4(1),glm::vec3(-2.7f,-.05f+std::sin(g.uiTime*.8f)*.035f,0));
+        model=glm::rotate(model,glm::radians(-18.f),glm::vec3(1,0,0));
+        model=glm::rotate(model,.22f+std::sin(g.uiTime*.38f)*.25f,glm::vec3(0,1,0));
+        model=glm::scale(model,glm::vec3(2.25f));
+        instance(models.ships[std::clamp(g.selectedShip,0,2)],model,glm::vec4(1),0.f,g.currentSkin());
+    }else if(g.phase!=Phase::Slots){
         // Real geometry with perspective, occlusion and parallax, kept outside
         // the combat corridor. The moving stars establish forward travel.
         const float travel=std::fmod(g.time*3.f,165.f);
-        instance(models.stars,transform({0,-travel,0}),glm::vec4(1),1.f);
-        instance(models.stars,transform({0,165.f-travel,0}),glm::vec4(1),1.f);
-        instance(models.scenery,glm::mat4(1),glm::vec4(.65f,.68f,.74f,1));
+        const glm::vec4 starTint(glm::mix(glm::vec3(.75f,.86f,1.f),accent,.28f),1);
+        instance(models.stars,transform({0,-travel,0}),starTint,1.f);
+        instance(models.stars,transform({0,165.f-travel,0}),starTint,1.f);
+        const glm::vec3 sceneryTint=glm::mix(glm::vec3(.78f,.84f,1.f),accent,.24f);
+        instance(models.scenery,glm::mat4(1),glm::vec4(sceneryTint,1),g.rogueMode?.12f:.04f);
         for(const auto& e:g.enemies)if(e.alive&&e.timer>=0){
             auto model=transform({e.pos.x,e.pos.y,e.z});
             const glm::vec3 velocity(e.velocityX,e.velocityY,e.velocityZ);
@@ -144,34 +194,28 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
             // A modest fill keeps approaching hazards readable against space.
             instance(models.asteroid,model,glm::vec4(1),.12f);
         }
-        for(const auto& spark:g.sparks){
-            const float fraction=std::clamp(spark.age/spark.duration,0.f,1.f);
-            for(int i=0;i<9;++i){
-                const float angle=i*2.39996f;
-                const glm::vec3 direction(std::cos(angle),std::sin(angle),float(i%3-1)*.65f);
-                const auto model=transform(glm::vec3(spark.pos.x,spark.pos.y,spark.z)+direction*fraction*spark.size*2.f,
-                    glm::vec3((1.f-fraction)*spark.size*.16f),angle+fraction*3);
-                instance(models.particle,model,spark.player?glm::vec4(1,.25f,.09f,1):glm::vec4(1,.73f,.2f,1),1.f);
-            }
-        }
         if(cockpit)instance(models.cockpit,transform({g.player.x,g.player.y,g.playerZ}));
-        else if(g.respawn==0){
+        else if(g.respawn==0&&(g.rogueMode?g.health>0:g.lives>0)){
             auto model=transform({g.player.x,g.player.y,g.playerZ});
             const float vx=(g.player.x-g.previousPlayer.x)/Game3D::Step;
             const float vz=(g.playerZ-g.previousPlayerZ)/Game3D::Step;
             model=glm::rotate(model,std::clamp(-vx*.045f,-.27f,.27f),glm::vec3(0,1,0));
             model=glm::rotate(model,std::clamp(vz*.035f,-.21f,.21f),glm::vec3(1,0,0));
-            instance(models.ships[g.selectedShip],model,glm::vec4(1),g.invulnerable>0?.15f+.12f*std::sin(g.time*15):0.f);
+            instance(models.ships[g.selectedShip],model,glm::vec4(1),
+                g.invulnerable>0?.15f+.12f*std::sin(g.time*15):0.f,g.currentSkin());
         }
     }
     glBindVertexArray(0);
+    if(!wireframeMode)particles.draw(g,view,projection,accent,paintFor(g.currentSkin()).accent);
     hud.overlay(g,width,height);
 }
 bool Renderer3D::verifyGpu(std::ostream& report) const{
     GLint linked=0;glGetProgramiv(program,GL_LINK_STATUS,&linked);
-    bool ok=linked&&models.verifyGpu()&&models.uploadCount()==ModelLibrary::MeshCount&&modelLocation>=0&&viewLocation>=0&&projectionLocation>=0;
+    bool ok=linked&&models.verifyGpu()&&particles.valid()&&models.uploadCount()==ModelLibrary::MeshCount&&modelLocation>=0&&viewLocation>=0&&projectionLocation>=0;
     report<<(ok?"PASS ":"FAIL ")<<"3D GPU meshes: "<<models.uploadCount()<<" static uploads, "<<models.vertexCount()/3
           <<" triangles; static VBO/EBO, VAO attributes 0/1/2/3/4; model/view/projection uniforms active\n";
+    report<<(particles.valid()?"PASS ":"FAIL ")<<"particle pool: "<<particles.lastCount()<<" / "<<ParticleRenderer::Capacity
+          <<" points; one dynamic VBO pass; additive blending and depth-tested halos\n";
     return ok;
 }
 bool Renderer3D::verifyLighting(std::ostream& report) {

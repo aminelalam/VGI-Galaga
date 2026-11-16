@@ -142,6 +142,276 @@ void checkEvasion(Game3D game) {
 }
 }
 
+void checkRoguelike() {
+    auto clearSector = [](Game3D& game) {
+        // Fixture de transicion: las partidas naturales se comprueban al final.
+        if (game.stage == Stage::Evasion) game.stageTime = game.stageDuration;
+        else for (auto& enemy : game.enemies) enemy.alive = false;
+        game.update({});
+    };
+    auto hostileHit = [](Game3D& game) {
+        game.invulnerable = 0;
+        Bullet incoming;
+        incoming.id = 99999;
+        incoming.ally = false;
+        incoming.pos = incoming.previous = game.player;
+        incoming.z = incoming.previousZ = game.playerZ;
+        game.bullets.push_back(incoming);
+        game.update({});
+    };
+
+    Game3D game;
+    check(game.profile.credits == 120 && game.skinUnlocked(0) && !game.skinUnlocked(1),
+        "new profile starts with virtual credits and the original skin");
+    game.profile.credits = 777;
+    game.profile.unlockedSkins |= 1u << 4;
+    game.profile.selectedSkins[2] = 4;
+    game.selectedShip = 2;
+    game.startRun(1234);
+    check(game.rogueMode && game.phase == Phase::Playing && game.level == 1 && game.health == 100 &&
+        game.maxHealth == 100 && game.currentSkin() == 4 && game.profile.runs == 1,
+        "new expedition keeps cosmetics and initializes run health");
+    game.equipment[0] = {ModuleType::Damage, 3};
+    game.startRun(1234);
+    check(game.modulePower(ModuleType::Damage) == 0 && game.profile.credits == 777 &&
+        game.profile.selectedSkins[2] == 4 && game.profile.runs == 2,
+        "restart loses run equipment and preserves the durable profile");
+    game.returnToMenu();
+    check(game.phase == Phase::Menu && game.currentSkin() == 4 && game.profile.credits == 777,
+        "return to menu preserves profile data");
+    game.profile.selectedSkins[2] = 99;
+    check(game.currentSkin() == 0 && !game.skinUnlocked(-1) && !game.skinUnlocked(99),
+        "invalid or locked skin selections fall back to the original");
+    game.openHangar();
+    game.selectShip(1);
+    const auto oldRevision = game.profile.revision;
+    game.cycleSkin(1);
+    check(game.currentSkin() == 4 && game.profile.selectedSkins[1] == 4 && game.profile.revision > oldRevision,
+        "hangar selects a ship and cycles only through owned skins");
+    game.openSlots();
+    check(game.phase == Phase::Slots, "hangar can open the prize machine");
+    const int beforeSpin = game.profile.credits;
+    game.spinSlots();
+    const auto chargedProfile = game.profile;
+    check(game.slotSpinning && game.slotTime == 0 && game.profile.spins == 1 &&
+        game.profile.credits == beforeSpin - Game3D::SlotCost + game.slotRewardCredits,
+        "spin charges once and atomically awards its deterministic prize");
+    game.spinSlots();
+    game.closePanel();
+    check(game.phase == Phase::Slots && game.profile.credits == chargedProfile.credits &&
+        game.profile.rngState == chargedProfile.rngState && game.profile.spins == chargedProfile.spins,
+        "repeated spin and close commands cannot interrupt or duplicate a prize");
+    game.advanceUi(2.19f);
+    const bool stillSpinning = game.slotSpinning;
+    game.advanceUi(.02f);
+    check(stillSpinning && !game.slotSpinning && game.slotTime == 2.2f &&
+        std::all_of(game.reels.begin(), game.reels.end(), [](int value) { return value >= 0 && value < Game3D::SkinCount; }),
+        "three reels finish at 2.2 seconds with valid skin symbols");
+    game.closePanel();
+    check(game.phase == Phase::Hangar, "closing slots returns to the originating hangar");
+    game.closePanel();
+    game.profile.credits = 59;
+    game.openSlots();
+    const auto poorProfile = game.profile;
+    game.spinSlots();
+    check(!game.slotSpinning && game.profile.credits == poorProfile.credits &&
+        game.profile.rngState == poorProfile.rngState && game.profile.revision == poorProfile.revision,
+        "insufficient credits cause no debit, prize or random-state mutation");
+    game.closePanel();
+
+    Game3D guarantee;
+    guarantee.profile.credits = 1000;
+    guarantee.profile.unlockedSkins = (1u << Game3D::SkinCount) - 1u - (1u << 8);
+    guarantee.profile.pity = 2;
+    guarantee.openSlots();
+    guarantee.spinSlots();
+    check(guarantee.slotRewardSkin == 8 && guarantee.skinUnlocked(8) && guarantee.profile.pity == 0,
+        "third spin without a new skin guarantees a remaining locked skin");
+    const auto atomicProfile = guarantee.profile;
+    guarantee.returnToMenu();
+    guarantee.advanceUi(20);
+    check(guarantee.profile.credits == atomicProfile.credits && guarantee.profile.unlockedSkins == atomicProfile.unlockedSkins,
+        "leaving an animation cannot roll back or repeat its atomic reward");
+    guarantee.openSlots();
+    const int duplicateWallet = guarantee.profile.credits;
+    guarantee.spinSlots();
+    check(guarantee.slotRewardSkin == -1 && guarantee.slotRewardCredits > 0 &&
+        guarantee.profile.credits == duplicateWallet - Game3D::SlotCost + guarantee.slotRewardCredits,
+        "a complete skin collection converts prizes into virtual credits");
+    bool completedPity = guarantee.profile.pity == 0;
+    for (int spin = 0; spin < 4; ++spin) {
+        guarantee.advanceUi(3);
+        guarantee.spinSlots();
+        completedPity &= guarantee.profile.pity == 0;
+    }
+    check(completedPity, "complete collections keep a persistable zero pity counter across further spins");
+
+    Game3D first, second;
+    first.startRun(0x51515);
+    second.profile.rngState = 123;
+    second.profile.credits = 999;
+    second.startRun(0x51515);
+    clearSector(first);
+    clearSector(second);
+    check(first.phase == Phase::Upgrade && first.offers == second.offers,
+        "explicit run seeds reproduce upgrade choices independently of the cosmetic profile");
+    check(first.offers[0] != ModuleType::None && first.offers[0] != first.offers[1] &&
+        first.offers[1] != first.offers[2] && first.offers[0] != first.offers[2],
+        "reward offers contain three distinct modules");
+    const int wallet = first.profile.credits;
+    const auto revision = first.profile.revision;
+    const float frozenTime = first.time;
+    first.update({true, false, true}, 10);
+    first.chooseUpgrade(-1);
+    first.chooseUpgrade(3);
+    check(first.phase == Phase::Upgrade && first.time == frozenTime && first.profile.credits == wallet && first.profile.revision == revision,
+        "reward phase freezes combat and cannot repeat its credit award");
+    first.chooseUpgrade(0);
+    check(first.phase == Phase::Playing && first.level == 2 && first.modulePower(second.offers[0]) == 1,
+        "choosing an upgrade equips it and starts exactly the next level");
+
+    Game3D skipped;
+    skipped.startRun(37);
+    skipped.equipment = {{{ModuleType::Damage, 5}, {ModuleType::FireRate, 5}, {ModuleType::Armour, 5}}};
+    skipped.health = 61;
+    skipped.regenDelay = 4;
+    clearSector(skipped);
+    const auto keptEquipment = skipped.equipment;
+    const float keptHealth = skipped.health;
+    const int keptCredits = skipped.profile.credits;
+    const unsigned keptRevision = skipped.profile.revision;
+    skipped.skipUpgrade();
+    const bool equipmentKept = std::equal(skipped.equipment.begin(), skipped.equipment.end(), keptEquipment.begin(),
+        [](const ModuleSlot& a, const ModuleSlot& b) { return a.type == b.type && a.tier == b.tier; });
+    check(skipped.level == 2 && skipped.phase == Phase::Playing && equipmentKept &&
+        skipped.health == keptHealth && skipped.profile.credits == keptCredits && skipped.profile.revision == keptRevision,
+        "skipping an upgrade preserves a finished build and hull without awarding credits twice");
+    skipped.skipUpgrade();
+    check(skipped.level == 2 && skipped.profile.credits == keptCredits &&
+        std::all_of(skipped.offers.begin(), skipped.offers.end(), [](ModuleType type) { return type == ModuleType::None; }),
+        "skip consumes its offer once and cannot advance again outside the reward phase");
+
+    Game3D equipment;
+    equipment.startRun(7);
+    equipment.phase = Phase::Upgrade;
+    equipment.offers = {ModuleType::Damage, ModuleType::Hull, ModuleType::Regen};
+    equipment.chooseUpgrade(0);
+    equipment.phase = Phase::Upgrade;
+    equipment.offers[0] = ModuleType::Damage;
+    equipment.chooseUpgrade(0);
+    check(equipment.equipment[0].type == ModuleType::Damage && equipment.equipment[0].tier == 2 &&
+        equipment.equipment[1].type == ModuleType::None,
+        "repeated modules upgrade their tier without consuming another slot");
+    equipment.equipment = {{{ModuleType::Damage, 5}, {ModuleType::FireRate, 2}, {ModuleType::Armour, 1}}};
+    equipment.phase = Phase::Upgrade;
+    equipment.offers[0] = ModuleType::Damage;
+    const int atCapLevel = equipment.level;
+    equipment.chooseUpgrade(0);
+    check(equipment.phase == Phase::Upgrade && equipment.level == atCapLevel && equipment.equipment[0].tier == 5,
+        "module cap rejects a wasted upgrade without advancing the sector");
+    equipment.offers[0] = ModuleType::Engine;
+    equipment.selectEquipSlot(2);
+    equipment.chooseUpgrade(0);
+    check(equipment.equipment[2].type == ModuleType::Engine && equipment.equipment[0].type == ModuleType::Damage,
+        "full equipment replaces only the player-selected slot");
+
+    Game3D hull;
+    hull.startRun(2);
+    hull.health = 50;
+    hull.phase = Phase::Upgrade;
+    hull.offers[0] = ModuleType::Hull;
+    hull.chooseUpgrade(0);
+    check(hull.maxHealth == 125 && hull.health == 75, "hull module adds maximum health and its matching repair once");
+    hull.phase = Phase::Upgrade;
+    hull.offers[0] = ModuleType::Regen;
+    hull.chooseUpgrade(0);
+    check(std::abs(hull.regenRate - 3.1f) < .001f && hull.maxHealth == 125,
+        "module stats are derived rather than repeatedly multiplied");
+    hull.equipment = {{{ModuleType::Hull, 1}, {ModuleType::Damage, 1}, {ModuleType::FireRate, 1}}};
+    hull.health = 20;
+    hull.phase = Phase::Upgrade;
+    hull.offers[0] = ModuleType::Engine;
+    hull.selectEquipSlot(0);
+    hull.chooseUpgrade(0);
+    check(hull.maxHealth == 100 && hull.health == 20, "removing a hull module never kills a low-health pilot");
+
+    Game3D health;
+    health.startRun(4);
+    hostileHit(health);
+    check(health.health == 75 && health.regenDelay == 5 && health.respawn == 0 && health.lives == 3,
+        "roguelike hostile shots damage hull instead of consuming legacy lives");
+    ticks(health, 240);
+    const bool delayHolds = health.health == 75;
+    ticks(health, 66);
+    check(delayHolds && health.health > 75 && health.health < 75.3f,
+        "health regeneration waits five seconds and then heals at two HP per second");
+    health.pause();
+    const float pausedHealth = health.health, pausedDelay = health.regenDelay;
+    health.advanceUi(10);
+    ticks(health, 600);
+    check(health.health == pausedHealth && health.regenDelay == pausedDelay,
+        "pause and UI animation do not advance hull regeneration");
+    health.returnToMenu();
+    health.health = 40;
+    health.advanceUi(10);
+    health.update({}, 10);
+    check(health.health == 40, "menu never regenerates a run hull");
+
+    Game3D armour;
+    armour.startRun(5);
+    armour.equipment[0] = {ModuleType::Armour, 3};
+    hostileHit(armour);
+    check(armour.health > 75 && armour.health < 100, "armour reduces damage but never grants immunity");
+    Game3D fatal;
+    fatal.startRun(5);
+    fatal.health = 5;
+    hostileHit(fatal);
+    fatal.advanceUi(20);
+    ticks(fatal, 1200);
+    check(fatal.phase == Phase::Defeat && fatal.health == 0 && fatal.bullets.empty(),
+        "zero hull ends the run and cannot be revived by regeneration");
+
+    Game3D difficulty;
+    difficulty.startRun(99);
+    bool bounded = true;
+    for (int sector = 0; sector < 1000; ++sector) {
+        const int expected = sector % 4;
+        bounded &= difficulty.level == sector + 1 &&
+            difficulty.stage == (expected == 2 ? Stage::Evasion : expected == 3 ? Stage::Boss : Stage::Combat);
+        bounded &= difficulty.enemies.size() <= 18 && difficulty.bossMaxHealth <= 360;
+        for (const auto& enemy : difficulty.enemies)
+            bounded &= std::abs(enemy.slot.x) <= Game3D::PlayerLimitX && enemy.slotZ >= Game3D::PlayerMinZ && enemy.slotZ <= Game3D::PlayerMaxZ;
+        clearSector(difficulty);
+        bounded &= difficulty.phase == Phase::Upgrade;
+        difficulty.chooseUpgrade(0);
+    }
+    check(bounded && difficulty.profile.bestLevel == 1000,
+        "one thousand incremental sectors keep the repeating stage structure and reachable bounded formations");
+
+    Game3D natural;
+    natural.startRun(0xC0FFEE);
+    natural.selectWeapon(2);
+    bool reachedBoss = false, reachedEvasion = false;
+    for (int tick = 0; tick < 60 * 300 && natural.phase != Phase::Defeat && natural.level < 6; ++tick) {
+        reachedBoss |= natural.stage == Stage::Boss;
+        reachedEvasion |= natural.stage == Stage::Evasion;
+        if (natural.phase == Phase::Upgrade) {
+            int choice = 0;
+            for (int i = 0; i < 3; ++i) if (natural.offers[i] == ModuleType::Damage) choice = i;
+            natural.chooseUpgrade(choice);
+            natural.selectWeapon(natural.stage == Stage::Boss ? 1 : 2);
+        } else natural.update(pilot(natural));
+    }
+    std::cout << "ROGUE PILOT level=" << natural.level << " health=" << natural.health << " credits=" << natural.profile.credits << '\n';
+    check(natural.level >= 6 && natural.health > 0 && reachedBoss && reachedEvasion,
+        "ordinary inputs and upgrade selections complete combat evasion boss and a harder second cycle");
+    Game3D idle;
+    idle.startRun(42);
+    ticks(idle, 60 * 90);
+    check(idle.phase == Phase::Defeat && idle.health == 0,
+        "an idle expedition naturally loses all hull despite delayed regeneration");
+}
+
 int main() {
     try {
         Game3D game;
@@ -422,6 +692,7 @@ int main() {
         game.reset();
         ticks(game, 60 * 90);
         check(game.phase == Phase::Defeat && game.lives == 0, "idle player loses naturally");
+        checkRoguelike();
         std::cout << checks << " checks passed\n";
         return 0;
     } catch (const std::exception& error) {

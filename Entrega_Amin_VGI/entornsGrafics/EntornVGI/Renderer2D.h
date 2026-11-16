@@ -28,5 +28,14 @@ private:
     void quad(float x,float y,float w,float h,Color,float u1=0,float v1=0,float u2=1,float v2=1);
     void border(float x,float y,float w,float h,Color);
     void text(const std::string&,float x,float y,int height,Color,bool center=false);
+    void wrappedText(const std::string&,float x,float y,float width,int height,Color,int maxLines=4);
+    void gradient(float x,float y,float w,float h,Color top,Color bottom);
+    void line(float x1,float y1,float x2,float y2,float thickness,Color);
+    void glow(float x,float y,float radius,Color);
+    void circle(float x,float y,float radius,Color,float thickness=1);
+    void panel(float x,float y,float w,float h,Color accent,bool selected=false);
+    void equipmentSlots(const Game3D&,float y,bool choosing);
+    static Color skinColor(int);
+    static Color moduleColor(ModuleType);
 };
 }

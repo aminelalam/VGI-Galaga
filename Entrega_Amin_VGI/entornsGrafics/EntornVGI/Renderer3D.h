@@ -1,6 +1,7 @@
 #pragma once
 #include "Mesh3D.h"
 #include "Renderer2D.h"
+#include "ParticleRenderer.h"
 #include <ostream>
 namespace galaga {
 class Renderer3D {
@@ -14,21 +15,24 @@ public:
     bool verifyLighting(std::ostream&);
     unsigned int uploadCount() const {return models.uploadCount();}
     unsigned int drawCount() const {return draws;}
+    std::size_t particleCount() const {return particles.lastCount();}
     void toggleWireframe() { wireframeMode=!wireframeMode; }
     // Same geometry and shader, different camera: verifies real solid models.
     void modelGallery(int width,int height,float angle,bool wireframe=false);
 private:
     Renderer2D hud;
     ModelLibrary models;
+    ParticleRenderer particles;
     unsigned int program=0,draws=0;
     int modelLocation=-1,viewLocation=-1,projectionLocation=-1,normalLocation=-1,tintLocation=-1,eyeLocation=-1;
     int emissionLocation=-1,ambientLocation=-1,diffuseLocation=-1,specularLocation=-1,shininessLocation=-1;
     int lightPositionLocation=-1,lightDiffuseLocation=-1,lightSpecularLocation=-1,ambientLightLocation=-1;
+    int skinColorLocation=-1,skinAccentLocation=-1,skinAmountLocation=-1,skinPatternLocation=-1;
     glm::mat4 view{1},projection{1};
     glm::vec3 eye{0,-4.5f,22};
     bool wireframeMode=false;
     void begin3D();
     void camera(bool menu,float playerX=0,float playerZ=0,bool cockpit=false);
-    void instance(const Mesh3D&,const glm::mat4&,glm::vec4 tint=glm::vec4(1),float emission=0);
+    void instance(const Mesh3D&,const glm::mat4&,glm::vec4 tint=glm::vec4(1),float emission=0,int skin=0);
 };
 }

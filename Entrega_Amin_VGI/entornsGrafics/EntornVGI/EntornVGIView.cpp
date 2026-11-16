@@ -36,6 +36,7 @@
 
 #include "EntornVGIDoc.h"
 #include "EntornVGIView.h"
+#include "RogueProfileStorage.h"
 #include "visualitzacio.h"	// Entorn VGI: Include funcions de projeció i il.luminació
 #include "escena.h"			// Entorn VGI: Include funcions d'objectes OpenGL
 //#include "fractals.h"		// Entorn VGI: FRACTALS. Include funcions fractals
@@ -700,7 +701,12 @@ int CEntornVGIView::OnCreate(LPCREATESTRUCT lpCreateStruct)
     if(GLEW_VERSION_3_3)InitAPI();
     try {gameRenderer.initialize();gameRendererReady=true;trace << "Renderer ready" << std::endl;}
     catch(const std::exception& e) {CString message(e.what());AfxMessageBox(message);return -1;}
-    game.bestScore=AfxGetApp()->GetProfileInt(L"Game",L"BestScore",0);
+    if(CString(GetCommandLineW()).Find(L"/verify-render")<0) {
+        galaga::loadRogueProfile(game, galaga::rogueProfilePath());
+        profilePersistenceReady=true;
+        savedProfileRevision=game.profile.revision;
+        savedRogueRecord=game.bestScore;
+    }
     if(CString(GetCommandLineW()).Find(L"/verify-render")<0)
         gameAudio.initialize(galaga::Renderer2D::executableDirectory()/L"Recursos_Galaga3D"/L"audio");
     ClearGameInput();SetTimer(45003,16,nullptr);
@@ -841,12 +847,23 @@ void APIENTRY glDebugOutput(GLenum source, GLenum type, GLuint id, GLenum severi
 }
 
 
+void CEntornVGIView::SaveRogueProfile()
+{
+    if (!profilePersistenceReady) return;
+    if (savedProfileRevision == game.profile.revision && savedRogueRecord == game.bestScore) return;
+    try {
+        if (galaga::saveRogueProfile(game, galaga::rogueProfilePath())) {
+            savedProfileRevision = game.profile.revision;
+            savedRogueRecord = game.bestScore;
+        }
+    } catch (...) { /* Un fallo de guardado no debe cerrar la partida. */ }
+}
+
 void CEntornVGIView::OnDestroy()
 {
     KillTimer(45003);
     gameAudio.release();
-    if(CString(GetCommandLineW()).Find(L"/verify-render")<0)
-        AfxGetApp()->WriteProfileInt(L"Game",L"BestScore",std::max(game.bestScore,game.score));
+    SaveRogueProfile();
     if(m_hRC) {
         wglMakeCurrent(m_pDC->GetSafeHdc(),m_hRC);
         gameRenderer.release();gameRendererReady=false;

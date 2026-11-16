@@ -35,7 +35,13 @@ public:
 	virtual void SaveCustomState();
 
 	afx_msg void OnAppAbout();
+    afx_msg void OnSingleFileNew();
+    afx_msg void OnSingleFileOpen();
 	DECLARE_MESSAGE_MAP()
+private:
+    HANDLE singleInstanceMutex = nullptr;
+    bool oleInitialized = false;
+    bool ActivateExistingDocument();
 };
 
 extern CEntornVGIApp theApp;

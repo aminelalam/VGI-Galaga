@@ -1,0 +1,64 @@
+OpenGL: 4.6.0 Core Profile Context 25.20.42.11.260129
+Renderer: AMD Radeon(TM) 840M Graphics
+Scope: final roguelike, real OpenGL render and MFC handlers; fixture captures are labelled.
+PASS 3D GPU meshes: 15 static uploads, 25204 triangles; static VBO/EBO, VAO attributes 0/1/2/3/4; model/view/projection uniforms active
+PASS particle pool: 0 / 768 points; one dynamic VBO pass; additive blending and depth-tested halos
+PASS GL-6 shader term ambient
+PASS GL-6 shader term Lambert front
+PASS GL-6 shader term unlit back
+PASS GL-6 shader term Phong reflection
+PASS GL-6 shader term emissive
+PASS GL-6 shader term additive terms
+PASS MFC New reuses the single game document
+PASS 01-final-menu 1280x720; 35296 depth pixels; origin=fixture: prepared presentation state
+PASS 02-menu-delta 1280x720; 35309 depth pixels; origin=fixture: prepared presentation state
+PASS 03-menu-doble-motor 1280x720; 35916 depth pixels; origin=fixture: prepared presentation state
+PASS 04-hangar-original 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
+PASS 05-skin-0 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
+PASS 05-skin-1 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
+PASS 05-skin-2 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
+PASS 05-skin-3 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
+PASS 05-skin-4 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
+PASS 05-skin-5 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
+PASS 05-skin-6 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
+PASS 05-skin-7 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
+PASS 05-skin-8 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
+PASS 9 distinct ship-region skin renders; cosmetic stats unchanged
+PASS 06-hangar-4x3 1024x768; 33854 depth pixels; origin=fixture: prepared presentation state
+PASS 07-slots-ready 1280x720; 0 depth pixels; origin=normal menu actions with the initial 120 game credits
+PASS 08-slots-spinning 1280x720; 0 depth pixels; origin=normal menu actions with the initial 120 game credits
+PASS 09-slots-result 1280x720; 0 depth pixels; origin=normal menu actions with the initial 120 game credits
+PASS 10-slots-result-4x3 1024x768; 0 depth pixels; origin=normal menu actions with the initial 120 game credits
+PASS 11-hangar-equipped 1280x720; 33581 depth pixels; origin=fixture: all skins unlocked for the visual catalogue
+PASS 12-health-damaged 1280x720; 147175 depth pixels; origin=fixture: health display and regeneration on an otherwise normal run
+PASS 13-health-regenerating 1280x720; 147288 depth pixels; origin=fixture: health display and regeneration on an otherwise normal run
+PASS 14-health-4x3 1024x768; 94230 depth pixels; origin=fixture: health display and regeneration on an otherwise normal run
+PASS 15-pause-controls 1280x720; 147288 depth pixels; origin=fixture: health display and regeneration on an otherwise normal run
+PASS 21-level-1 1280x720; 150623 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 20-upgrade-1 1280x720; 146500 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-2 1280x720; 151832 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 20-upgrade-2 1280x720; 147608 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-3 1280x720; 274032 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 20-upgrade-3 1280x720; 257890 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-4 1280x720; 155986 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-5 1280x720; 147231 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-6 1280x720; 150107 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-7 1280x720; 275001 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-8 1280x720; 159963 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-9 1280x720; 147595 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-10 1280x720; 147433 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-11 1280x720; 275754 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+PASS 21-level-12 1280x720; 162609 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
+Natural roguelike progress: level=13 health=100 kills=99 credits=1695 drafts=12
+PASS natural roguelike: 12 sectors, three bosses, evasion and MFC upgrade choices
+PASS MFC draft Space: preserves health, credits and three equipment slots
+PASS 30-final-combat 1280x720; 140480 depth pixels; origin=ordinary-input combat after starting a fresh run
+PASS 31-final-combat-4x3 1024x768; 89936 depth pixels; origin=ordinary-input combat after starting a fresh run
+PASS 32-original-geometry 1280x720; 162038 depth pixels; origin=fixture: original model geometry gallery
+PASS 33-original-geometry-side 1280x720; 107940 depth pixels; origin=fixture: original model geometry gallery
+PASS profile persistence roundtrip and corrupt-save fallback; production profile untouched
+PASS 34-natural-defeat 1280x720; 155562 depth pixels; origin=natural idle run: no injected damage or defeat state
+Average render (60 frames, 1280x720): 1.13088 ms
+PASS 3D GPU meshes: 15 static uploads, 25204 triangles; static VBO/EBO, VAO attributes 0/1/2/3/4; model/view/projection uniforms active
+PASS particle pool: 144 / 768 points; one dynamic VBO pass; additive blending and depth-tested halos
+PASS MFC controls: ships, hangar, slots, start, pause, focus, menu and restart
