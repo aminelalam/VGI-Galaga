@@ -17,10 +17,10 @@ void checkBossAttacks() {
         for (float latitude : {0.f, .82f, -.82f}) {
             auto game = enterBossArena(Difficulty::Normal);
             Input place;
-            place.orbitDragX = longitude;
+            place.orbitYaw = longitude;
             game.update(place);
-            place.orbitDragX = 0;
-            place.orbitDragY = latitude;
+            place.orbitYaw = 0;
+            place.orbitPitch = latitude;
             game.update(place);
             while (game.bossWave.phase != BossWavePhase::Rest) game.update({});
             if (latitude == 0) beltHitAllAngles &= game.bossWave.touched && game.health == 78.f;
@@ -46,7 +46,7 @@ void checkBossAttacks() {
             auto game = enterBossArena(mode);
             Input far;
             far.retreat = true;
-            far.orbitDragY = -1.f;
+            far.orbitPitch = -1.f;
             game.update(far, dt);
             int pulses = 0;
             bool sawSalvo = false;

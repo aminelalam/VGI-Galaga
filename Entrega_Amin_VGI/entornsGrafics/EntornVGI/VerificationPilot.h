@@ -142,8 +142,9 @@ inline Input pilot(const Game3D& game) {
     if (game.stage != Stage::Evasion) direction = dodge(game, direction);
     Input steer{direction.x < 0, direction.x > 0, game.stage != Stage::Evasion,
                 direction.y > 0, direction.y < 0, game.stage == Stage::Boss};
-    // Un arrastre lento rodea la escuadra mientras el piloto apunta con WASD.
-    if (game.formationOrbit()) steer.orbitDragX = .18f * Game3D::Step;
+    // El piloto da toques a la flecha derecha mientras esquiva con WASD.
+    const auto tick = std::lround(game.stageTime / Game3D::Step);
+    if (game.formationOrbit() && tick % 7 == 0) steer.orbitYaw = Game3D::OrbitTurnStep;
     return steer;
 }
 

@@ -47,7 +47,7 @@ struct Input {
     bool left = false, right = false, fire = false;
     bool up = false, down = false, special = false;
     bool approach = false, retreat = false;
-    float orbitDragX = 0, orbitDragY = 0; // Radianes acumulados desde el último paso.
+    float orbitYaw = 0, orbitPitch = 0; // Giro local solicitado para este paso, en radianes.
 };
 struct AimRay {
     FlightVector origin{}, direction{}; // World coordinates, unit direction.
@@ -105,6 +105,7 @@ struct Obstacle {
 class Game3D {
 public:
     static constexpr float Step = 1.f / 60.f;
+    static constexpr float OrbitTurnStep = 1.25f * Step; // Giro con una tecla durante un paso fijo.
     static constexpr FlightVector FormationCenter{0.f,20.f,0.f};
     static constexpr float EnemyScale = 1.45f;
     static constexpr float BossScale = 2.3f;

@@ -10,13 +10,13 @@ Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acomp
 
 1. Abre **INICIAR.cmd** o haz doble clic en **Galaga3D.exe** dentro de la carpeta **Galaga3D-TrabajoFinal**. Si usas el ZIP, extrae primero la carpeta completa.
 2. En la portada pulsa **Iniciar partida**. Elige **Normal** o **Difícil**, selecciona **Flecha**, **Delta** o **Doble Motor** y pulsa **Despegar**. Con el teclado, usa **Tab** para alternar la dificultad, **1–3** para elegir nave e **Intro** para despegar.
-3. Mueve el **ratón** sobre una nave y haz **clic izquierdo** para disparar. Mantén el botón para repetir el tiro. **WASD** mueve tu nave, el **arrastre derecho** o las **flechas** te permiten rodear la formación y **Q** lanza el misil especial.
+3. Apunta a una nave con el **ratón** y dispara con **clic izquierdo**. Mantén el botón pulsado para seguir disparando. En formación, **WASD** desplaza tu nave. Mantén **Mayús** mientras usas **WASD** para rodear el grupo sin quitar la mano del ratón. También puedes girar con las **flechas**. **Q** lanza el misil especial.
 
 El cuadrado tiene cinco filas de cinco naves en Normal. El prisma y la pirámide ocupan tres alturas: puedes pasar por encima, invertir la nave y atacar desde abajo. Un enemigo situado delante de otro intercepta el disparo. Para abrir una columna, apunta a su primera nave y deja la mira ahí mientras disparas. [Prisma](Capturas_final/60-prisma.png) · [Pirámide](Capturas_final/61-piramide.png) · [Mira sobre un blindado de la retaguardia](Capturas_final/59-mira-raton.png)
 
 Espera al aviso para ver cómo una fila sale por el borde de su capa. Las naves comparten la curva del picado y giran hacia el punto donde estabas cuando se encendió el aviso. Solo pueden disparar si te encaran y tienen libre la trayectoria. En el sector 3 empieza el corredor de meteoritos. Anticipa el frenado al entrar en cada hueco: si vas hacia la derecha y sueltas **D**, la nave sigue un poco más. Un toque de **A** acorta ese recorrido. [Salida por el flanco](Capturas_final/48-flanco-derecho.png)
 
-En el sector 4 puedes rodear al jefe con el **botón derecho**, las **flechas** o **WASD**. **R** acerca y **F** aleja. Si mantienes **↑** acabarás viendo el combate boca abajo y, si continúas, completarás la vuelta. La misma maniobra funciona alrededor de las formaciones. [Vuelo invertido](Capturas_final/58-vuelo-invertido.png)
+En el sector 4, **WASD** mueve tu nave por la órbita del jefe con aceleración y frenado. Con las **flechas** o **Mayús + WASD** puedes dar vueltas completas. Prueba a mantener **↑** hasta volar boca abajo y sigue en el mismo sentido hasta recuperar la orientación inicial. También puedes hacerlo alrededor de una formación. En ambos combates, **R** te acerca y **F** te aleja. [Vuelo invertido](Capturas_final/58-vuelo-invertido.png)
 
 El **pulso ecuatorial** naranja se esquiva subiendo o bajando. La **descarga polar** violeta deja paso cerca del ecuador. En el visor de la derecha, la barra superior indica si tu altura es segura. En la inferior, la marca de color avanza hasta la raya blanca de tu nave. Cuando se juntan, el frente está a tu distancia. Entre ondas, el jefe lanza una salva que puedes esquivar girando a un lado. [Impacto en el ecuador](Capturas_final/52-onda-contacto.png) · [Esquiva a la misma distancia](Capturas_final/53-onda-paso-seguro.png)
 
@@ -77,11 +77,11 @@ Empiezas con 100 puntos de vida y una regeneración base de 2 puntos por segundo
 | Sorteo | Girar | Clic, Intro o Espacio |
 | Sorteo | Ir al hangar tras el giro | Clic o H |
 | Hangar y sorteo | Volver | Clic o Esc, una vez parado el sorteo |
-| Formación | Girar en cualquier dirección, también sobre los polos | Arrastre con el botón derecho o flechas |
 | Formación | Desplazar la nave con inercia | WASD. La tecla contraria acorta el frenado |
-| Formación | Acercarse / alejarse | R / F |
+| Jefe | Recorrer la órbita con inercia | WASD |
+| Formación y jefe | Girar 360° en horizontal o en vertical | Flechas o Mayús + WASD |
+| Formación y jefe | Acercarse / alejarse | R / F |
 | Corredor de meteoritos | Moverse y cambiar de altura | WASD o flechas |
-| Jefe | Orbitar, acercarse y alejarse | Arrastre derecho, WASD o flechas para girar. R / F para variar el radio |
 | En combate | Apuntar y disparar | Ratón y clic izquierdo. Espacio también dispara |
 | En combate | Lanzar el misil especial | Q |
 | En combate | Disparo simple, doble, triple o misil | 1 / 2 / 3 / 4 |

@@ -1511,7 +1511,7 @@ void CEntornVGIView::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
 
 void CEntornVGIView::OnKeyUp(UINT nChar, UINT nRepCnt, UINT nFlags)
 {
-    if(demoMode){if(nChar<gameKeys.size())gameKeys[nChar]=false;return;}
+    if (demoMode) { GameKeyUp(nChar, nFlags); return; }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 
 	CView::OnKeyUp(nChar, nRepCnt, nFlags);
@@ -3328,9 +3328,8 @@ void CEntornVGIView::OnLButtonUp(UINT nFlags, CPoint point)
 {
     if (demoMode) {
         pointerFiring = false;
-        if (orbitDragging) { pointerInside = false; game.pointerAim = {}; }
         EndVolumeDrag();
-        if (!orbitDragging && GetCapture() == this) ReleaseCapture();
+        if (GetCapture() == this) ReleaseCapture();
         return;
     }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
@@ -3367,7 +3366,7 @@ void CEntornVGIView::OnLButtonUp(UINT nFlags, CPoint point)
 // OnRButtonDown: Funció que es crida quan s'apreta el botó dret del mouse.
 void CEntornVGIView::OnRButtonDown(UINT nFlags, CPoint point)
 {
-    if (demoMode) { BeginOrbitDrag(point); return; }
+    if (demoMode) return;
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 
 // Entorn VGI: Detectem en quina posició s'ha apretat el botó esquerra del
@@ -3382,7 +3381,7 @@ void CEntornVGIView::OnRButtonDown(UINT nFlags, CPoint point)
 // OnRButtonUp: Funció que es crida quan deixem d'apretar el botó dret del mouse.
 void CEntornVGIView::OnRButtonUp(UINT /* nFlags */, CPoint point)
 {
-    if (demoMode) { EndOrbitDrag(); return; }
+    if (demoMode) return;
 // Entorn VGI: Desactivem flag m_ButoEAvall quan deixem d'apretar botó esquerra del mouse.
 	m_ButoDAvall = false;
 
@@ -3682,6 +3681,7 @@ void CEntornVGIView::OnMouseMove(UINT nFlags, CPoint point)
 //							 (coord. pantalla) quan el botó s'ha apretat.
 BOOL CEntornVGIView::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
 {
+    if (demoMode) return TRUE;
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 	double modul = 0;
 	GLdouble vdir[3] = { 0.0, 0.0, 0.0 };

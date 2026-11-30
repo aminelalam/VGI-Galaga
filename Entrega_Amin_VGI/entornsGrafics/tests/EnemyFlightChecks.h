@@ -171,8 +171,8 @@ void runEnemyFlightChecks(Check check) {
         Game3D approach;
         approach.startRun(1);
         Input rotate;
-        rotate.orbitDragX = quarter*1.5707963f;
-        rotate.orbitDragY = -approach.orbit.elevation;
+        rotate.orbitYaw = quarter*1.5707963f;
+        rotate.orbitPitch = -approach.orbit.elevation;
         approach.update(rotate);
         approach.respawn=60.f;
         bool edge=true, clear=true, reunited=false;

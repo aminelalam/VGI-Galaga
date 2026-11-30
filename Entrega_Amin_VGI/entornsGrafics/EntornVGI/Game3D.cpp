@@ -793,9 +793,9 @@ void Game3D::movePlayer(const Input& input, float dt) {
         if (block) {
             moveWithin(formationOffset.x, right, flightVelocity.x, -FormationStrafeLimit, FormationStrafeLimit);
             moveWithin(formationOffset.y, rise, flightVelocity.z, -FormationStrafeLimit, FormationStrafeLimit);
-            orbit.turn(input.orbitDragX, input.orbitDragY);
+            orbit.turn(input.orbitYaw, input.orbitPitch);
         } else {
-            orbit.turn(input.orbitDragX + right / orbit.radius, input.orbitDragY + rise / orbit.radius);
+            orbit.turn(input.orbitYaw + right / orbit.radius, input.orbitPitch + rise / orbit.radius);
         }
         const float radialTarget = (int(input.retreat) - int(input.approach)) * flightSpeed;
         const float radialStep = integrateThruster(flightVelocity.y, radialTarget, flightSpeed, dt);

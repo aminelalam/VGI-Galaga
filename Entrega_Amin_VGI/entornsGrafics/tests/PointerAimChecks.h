@@ -40,7 +40,7 @@ void checkPointerAim() {
     const Vec2 cursor{190.f,310.f};
     game.pointerAim = camera3d::pointerRay(game,cursor);
     Input steer;
-    steer.orbitDragX = .3f;
+    steer.orbitYaw = .3f;
     steer.right = steer.special = true;
     game.update(steer);
     const auto newFrame = camera3d::scene(game);

@@ -40,7 +40,7 @@ El cuadrado de Normal tiene cinco naves a lo ancho y cinco en profundidad. En la
 
 En el prisma se ven dos marcos cuadrados unidos por sus cuatro esquinas. En la pirámide, las naves de las alturas superiores se acercan al centro. La captura invertida muestra la misma pirámide tras cruzar un polo. [Prisma de 36 naves](60-prisma.png) · [Pirámide de 34 naves](61-piramide.png) · [Vuelo invertido](58-vuelo-invertido.png)
 
-La mira amarilla está sobre un blindado fuera del centro. La segunda imagen recoge el impacto de un clic izquierdo en ese mismo casco. [Antes del disparo](59-mira-raton.png) · [Impacto desde la retaguardia](56-disparo-trasero.png)
+La mira amarilla está sobre un blindado fuera del centro. Para repetir el tiro, rodea la formación con las flechas o con Mayús + WASD, apunta con el ratón al casco y haz clic izquierdo. La segunda imagen muestra el impacto. [Antes del disparo](59-mira-raton.png) · [Impacto desde la retaguardia](56-disparo-trasero.png)
 
 Después de las tres primeras formaciones vuelven la flecha y la escalera. Aquí se muestran en los sectores 6 y 9 de una misma semilla. [Flecha](44-formacion-cuna.png) · [Escalera](45-formacion-escalera.png)
 
@@ -49,7 +49,7 @@ Después de las tres primeras formaciones vuelven la flecha y la escalera. Aquí
 | Ataque en formación | [Se ilumina la fila que mira al jugador](36-aviso-vanguardia.png), [entra en picado en columna](37-picados-en-fila.png) y [regresa en columna](50-regreso-batallon.png). |
 | Salidas por los lados | En la misma partida, primero sale la columna del [flanco derecho](48-flanco-derecho.png) y después la del [izquierdo](49-flanco-izquierdo.png). |
 | Corredor de meteoritos | [El primer hueco deja margen a ambos lados de la nave](38-paso-inicial.png). En una pared posterior, [el hueco cambia de posición y se estrecha](39-paso-estrecho.png). |
-| Órbita alrededor del jefe | [Vista frontal al comenzar el combate](41-jefe-frontal.png). Tras arrastrar con el ratón, [la cámara muestra al jefe desde un lateral](42-jefe-lateral.png). |
+| Órbita alrededor del jefe | Empieza frente al jefe y gira con el teclado hasta verlo de lado. [Vista frontal](41-jefe-frontal.png) · [Vista lateral](42-jefe-lateral.png) |
 | Ataques globales | [El cinturón ámbar](43-jefe-ataque-global.png) deja libres las latitudes altas. [La onda violeta de los polos](46-jefe-descarga-polar.png) deja paso cerca del ecuador. |
 | Visor a la distancia de la nave | [En el ecuador, el pulso resta 22 puntos de vida](52-onda-contacto.png). [Por encima de la franja, la nave conserva los 100](53-onda-paso-seguro.png). |
 

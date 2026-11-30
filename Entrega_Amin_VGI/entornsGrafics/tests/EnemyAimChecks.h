@@ -64,8 +64,8 @@ void checkEnemyAim(Check check) {
             e.z = e.previousZ = e.slotZ;
         }
         Input look;
-        look.orbitDragX = angle;
-        look.orbitDragY = -game.orbit.elevation;
+        look.orbitYaw = angle;
+        look.orbitPitch = -game.orbit.elevation;
         game.update(look);
         // Los cascos que miraban a −Y deben tardar varios pasos en girar 180°.
         if (angle > 3.f) gradual &= game.enemies.front().forward.y < -.95f;

@@ -13,8 +13,8 @@ void checkBlockOrbit() {
             e.z = e.previousZ = e.slotZ;
         }
         Input look;
-        look.orbitDragX = yaw;
-        look.orbitDragY = -game.orbit.elevation;
+        look.orbitYaw = yaw;
+        look.orbitPitch = -game.orbit.elevation;
         game.update(look);
         const auto axes = game.shipAxes();
         auto inSight = [&](const Enemy& e) {
@@ -60,7 +60,7 @@ void checkBlockOrbit() {
         const auto before = game.formationOffset;
         const float beforeYaw = game.orbit.azimuth;
         Input move;
-        move.right = true; move.orbitDragX = .7f; move.approach = true;
+        move.right = true; move.orbitYaw = .7f; move.approach = true;
         game.update(move);
         bounds &= game.formationOffset.x==before.x && game.orbit.azimuth==beforeYaw;
     }
@@ -80,9 +80,9 @@ void checkBlockOrbit() {
     const auto outer=fromCenter();
     movement={};
     movement.approach=true;
-    movement.orbitDragX=1.5707963f;
+    movement.orbitYaw=1.5707963f;
     radial.update(movement);
-    movement.orbitDragX=0.f;
+    movement.orbitYaw=0.f;
     ticks(radial,180,movement);
     const auto inner=fromCenter();
     check(std::abs(outer.y+Game3D::FormationMaxRadius)<.001f && std::abs(inner.y+Game3D::FormationMinRadius)<.001f &&
@@ -101,8 +101,8 @@ void checkBossOrbit() {
     for (float angle : {0.f, 1.5707963f, 3.1415926f, -1.5707963f}) {
         Game3D game = orbitGame;
         Input drag;
-        drag.orbitDragX = angle;
-        drag.orbitDragY = .44f;
+        drag.orbitYaw = angle;
+        drag.orbitPitch = .44f;
         drag.fire = true;
         game.update(drag);
         const auto& boss = game.enemies.front();
@@ -133,7 +133,7 @@ void checkBossOrbit() {
     check(orbitGame.orbit.radius==BossOrbit::MaxRadius,"retreat stops at the outer orbit");
     orbitGame.pause();
     const float yaw = orbitGame.orbit.azimuth;
-    closer.orbitDragX = .5f;
+    closer.orbitYaw = .5f;
     orbitGame.update(closer);
     check(orbitGame.orbit.azimuth==yaw && orbitGame.orbit.radius==BossOrbit::MaxRadius,"pause freezes the orbit");
 }
@@ -152,10 +152,10 @@ void checkFlightDynamics() {
                 game.skipUpgrade();
             }
             Input drag;
-            drag.orbitDragY = -game.orbit.elevation;
+            drag.orbitPitch = -game.orbit.elevation;
             game.update(drag);
             const auto initial = game.orbit.axes();
-            drag.orbitDragY = sign*pi/90.f;
+            drag.orbitPitch = sign*pi/90.f;
             for (int i = 1; i <= 180; ++i) {
                 const auto before = game.orbit.axes();
                 game.update(drag);
