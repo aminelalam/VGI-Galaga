@@ -1,5 +1,7 @@
 #pragma once
 #include "GameAudioSettings.h"
+#include "BossOrbit.h"
+#include "BossAttack.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -38,16 +40,22 @@ struct PlayerProfile {
     }
 };
 enum class EnemyPhase { Entering, Formation, Warning, Diving, Returning };
+enum class DivePattern { LeftArc, RightArc, Weave };
+enum class FormationShape { Rows, Chevron, Steps };
 struct Input {
     bool left = false, right = false, fire = false;
     bool up = false, down = false, special = false;
+    bool approach = false, retreat = false;
+    float orbitDragX = 0, orbitDragY = 0; // Radianes acumulados desde el último paso.
 };
 struct Enemy {
     int id = 0, type = 0;
     bool alive = true, shot = false;
     EnemyPhase phase = EnemyPhase::Entering;
     Vec2 pos, previous, slot, start;
-    float timer = 0, targetX = 0;
+    float timer = 0, targetX = 0, targetY = 0;
+    int column = 0, launchOrder = 0;
+    DivePattern pattern = DivePattern::LeftArc;
     float z = 0, previousZ = 0;
     float slotZ = 0, startZ = 0, targetZ = 0;
     float velocityX = 0, velocityY = 0, velocityZ = 0;
@@ -79,6 +87,9 @@ struct Obstacle {
     Vec2 pos, previous;
     float z = 0, previousZ = 0;
     float radius = 1.12f, velocityY = -11.f;
+    // La roca de la esquina conserva la referencia del paso para la mira de cabina.
+    Vec2 openingCenter{};
+    float openingRadius = 0;
 };
 
 // Fixed-step simulation in world XYZ coordinates, independent of MFC and OpenGL.
@@ -104,8 +115,15 @@ public:
     Phase phase = Phase::Menu;
     int menuFocus = 0, settingsFocus = 0;
     Stage stage = Stage::Combat;
+    FormationShape formationShape = FormationShape::Rows;
     Weapon weapon = Weapon::Single;
     Vec2 player{0, -4}, previousPlayer{0, -4};
+    BossOrbit orbit;
+    BossWave bossWave;
+    bool orbitalFight() const { return rogueMode && stage == Stage::Boss && !enemies.empty(); }
+    FlightAxes shipAxes() const {
+        return orbitalFight() ? orbit.axes() : FlightAxes{{1,0,0}, {0,1,0}, {0,0,1}};
+    }
     float playerZ = 0, previousPlayerZ = 0;
     int lives = 3, score = 0, shots = 0, hits = 0, kills = 0;
     int selectedShip = 0, bestScore = 0, hitStreak = 0, multiplier = 1;
@@ -133,6 +151,7 @@ public:
     void reset();
     void startRun(std::uint32_t seed);
     void selectDifficulty(Difficulty mode);
+    const char* formationName() const;
     int threatCycle() const;
     void chooseUpgrade(int index);
     void skipUpgrade();
@@ -159,6 +178,7 @@ public:
     void update(const Input& input, float dt = Step);
     int remaining() const;
     const Enemy* aimTarget() const;
+    const Obstacle* nextMeteorOpening() const;
     static float hitTime(Vec2 a0, Vec2 a1, Vec2 b0, Vec2 b1, float radius);
     static float hitTime3D(Vec2 a0, Vec2 a1, float za0, float za1,
         Vec2 b0, Vec2 b1, float zb0, float zb1, float radius);
@@ -166,14 +186,21 @@ private:
     float fireClock = 0, enemyFireClock = 3.f, diveClock = 5.f, obstacleClock = 1.f;
     float bossOrbit = 0;
     int nextId = 100, nextAttacker = 0, obstacleBurst = 0;
+    int attackWave = 0;
     void startWave();
     void startEvasion();
     void startBoss();
     void movePlayer(const Input& input, float dt);
+    void placeOnOrbit();
+    void updateBossWave(const BossOrbit& beforeMove, float dt);
     void firePlayer(Weapon mode);
     void fireEnemy(const Enemy& enemy, float offsetX = 0, float offsetZ = 0);
     void moveEnemies(float dt);
+    void launchFrontRow();
     void moveObstacles(float dt);
+    void spawnMeteorWall();
+    Vec2 previousOpening;  // Coordenadas X y Z del hueco anterior.
+    std::uint32_t meteorRng = 1;
     void resolveContacts(float dt);
     void damage(float amount = 25.f);
     void clearCombo();

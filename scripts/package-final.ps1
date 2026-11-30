@@ -2,7 +2,7 @@ param([switch]$PublishCopy)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $distribution = Join-Path $repo 'dist'
-$bundleName = 'Galaga3D-Demo2'
+$bundleName = 'Galaga3D-TrabajoFinal'
 $bundle = Join-Path $distribution $bundleName
 $archiveName = "$bundleName-Windows.zip"
 $archive = Join-Path $distribution $archiveName
@@ -35,10 +35,10 @@ try {
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $archiveName" | Set-Content -LiteralPath ($archive + '.sha256') -Encoding ascii
 if ($PublishCopy) {
-    $published = Join-Path $repo 'Demo2'
+    $published = Join-Path $repo 'TrabajoFinal'
     [void][IO.Directory]::CreateDirectory($published)
     Copy-Item -LiteralPath $archive -Destination (Join-Path $published $archiveName) -Force
     Copy-Item -LiteralPath ($archive + '.sha256') -Destination (Join-Path $published "$archiveName.sha256") -Force
 }
-Write-Output "Paquete de la Demo 2: $archive"
+Write-Output "Paquete del trabajo final: $archive"
 Write-Output "SHA256: $hash"

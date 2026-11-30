@@ -189,7 +189,19 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
     const bool cockpit=g.stage==Stage::Evasion;
     const bool presentation = isBaseScreen(g.phase);
     const glm::vec3 accent=sectorColor(g);
-    hud.background(g,width,height);camera(presentation,g.player.x,g.playerZ,cockpit);
+    hud.background(g,width,height);
+    camera(presentation,g.player.x,g.playerZ,cockpit);
+    glm::mat4 shipOrientation(1.f);
+    if (!presentation && g.orbitalFight()) {
+        const auto axes = g.orbit.axes();
+        const glm::vec3 right(axes.right.x, axes.right.y, axes.right.z);
+        const glm::vec3 forward(axes.forward.x, axes.forward.y, axes.forward.z);
+        const glm::vec3 up(axes.up.x, axes.up.y, axes.up.z);
+        shipOrientation = glm::mat4(glm::vec4(right,0), glm::vec4(forward,0), glm::vec4(up,0), glm::vec4(0,0,0,1));
+        const auto& boss = g.enemies.front();
+        eye = glm::vec3(g.player.x,g.player.y,g.playerZ) - 7.f*forward + 2.3f*up;
+        view = glm::lookAt(eye, glm::vec3(boss.pos.x,boss.pos.y,boss.z), up);
+    }
     if(g.rogueMode&&!presentation&&g.damageFlash>0) {
         const float intensity=std::min(1.f,g.damageFlash/.35f);
         view=glm::translate(glm::mat4(1),glm::vec3(std::sin(g.time*105.f)*.055f*intensity,
@@ -264,11 +276,13 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
         }
         if(cockpit)instance(models.cockpit,transform({g.player.x,g.player.y,g.playerZ}));
         else if(g.respawn==0&&(g.rogueMode?g.health>0:g.lives>0)){
-            auto model=transform({g.player.x,g.player.y,g.playerZ});
-            const float vx=(g.player.x-g.previousPlayer.x)/Game3D::Step;
-            const float vz=(g.playerZ-g.previousPlayerZ)/Game3D::Step;
-            model=glm::rotate(model,std::clamp(-vx*.045f,-.27f,.27f),glm::vec3(0,1,0));
-            model=glm::rotate(model,std::clamp(vz*.035f,-.21f,.21f),glm::vec3(1,0,0));
+            auto model=transform({g.player.x,g.player.y,g.playerZ}) * shipOrientation;
+            if (!g.orbitalFight()) {
+                const float vx=(g.player.x-g.previousPlayer.x)/Game3D::Step;
+                const float vz=(g.playerZ-g.previousPlayerZ)/Game3D::Step;
+                model=glm::rotate(model,std::clamp(-vx*.045f,-.27f,.27f),glm::vec3(0,1,0));
+                model=glm::rotate(model,std::clamp(vz*.035f,-.21f,.21f),glm::vec3(1,0,0));
+            }
             instance(models.ships[g.selectedShip],model,glm::vec4(1),
                 g.invulnerable>0?.15f+.12f*std::sin(g.time*15):0.f,g.currentSkin());
         }
@@ -278,6 +292,19 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
     hud.overlay(g,width,height);
     finishSmoothFrame(destination);
 }
+bool Renderer3D::orbitInFrame(const Game3D& game) const {
+    if (!game.orbitalFight()) return false;
+    const auto& boss = game.enemies.front();
+    const auto position = [&](float x, float y, float z) {
+        return projection * view * glm::vec4(x,y,z,1);
+    };
+    const auto target = position(boss.pos.x, boss.pos.y, boss.z);
+    const auto pilot = position(game.player.x, game.player.y, game.playerZ);
+    return target.w>0 && pilot.w>0 && std::abs(target.x/target.w)<.015f &&
+        std::abs(target.y/target.w)<.015f && std::abs(pilot.x/pilot.w)<.05f &&
+        pilot.y/pilot.w>-.9f && pilot.y/pilot.w<-.15f;
+}
+
 bool Renderer3D::verifyGpu(std::ostream& report) const{
     GLint linked=0;glGetProgramiv(program,GL_LINK_STATUS,&linked);
     bool ok=linked&&models.verifyGpu()&&particles.valid()&&models.uploadCount()==ModelLibrary::MeshCount&&modelLocation>=0&&viewLocation>=0&&projectionLocation>=0;

@@ -1,10 +1,13 @@
-#include "../EntornVGI/Game3D.h"
+#include "../EntornVGI/VerificationPilot.h"
+#include "EnemyFlightChecks.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
 
 using namespace galaga;
+using galaga::verification::openingAt;
+using galaga::verification::pilot;
 namespace {
 int checks = 0;
 void check(bool condition, const char* name) {
@@ -26,80 +29,6 @@ Game3D fixture() {
     enemy.slotZ = enemy.z = enemy.previousZ = 0;
     enemy.timer = 0;
     return game;
-}
-
-// Infer the missing position from the observed wall, not the spawn sequence.
-Vec2 openingAt(const Game3D& game, float wallY) {
-    std::vector<float> xs, zs;
-    for (const auto& obstacle : game.obstacles) {
-        if (!obstacle.alive || std::abs(obstacle.pos.y - wallY) > .1f) continue;
-        if (std::none_of(xs.begin(), xs.end(), [&](float x) { return std::abs(x - obstacle.pos.x) < .01f; })) xs.push_back(obstacle.pos.x);
-        if (std::none_of(zs.begin(), zs.end(), [&](float z) { return std::abs(z - obstacle.z) < .01f; })) zs.push_back(obstacle.z);
-    }
-    Vec2 target{game.player.x, game.playerZ};
-    float bestDistance = 1e9f;
-    for (float z : zs) {
-        for (float x : xs) {
-            bool free = true;
-            for (const auto& obstacle : game.obstacles) {
-                if (!obstacle.alive || std::abs(obstacle.pos.y - wallY) > .1f) continue;
-                const float dx = x - obstacle.pos.x, dz = z - obstacle.z;
-                const float radius = obstacle.radius + Game3D::PlayerRadius + .15f;
-                if (dx * dx + dz * dz < radius * radius) free = false;
-            }
-            const float dx = x - game.player.x, dz = z - game.playerZ;
-            const float distance = dx * dx + dz * dz;
-            if (free && distance < bestDistance) {
-                bestDistance = distance;
-                target = {x, z};
-            }
-        }
-    }
-    return target;
-}
-
-Input pilot(const Game3D& game) {
-    float targetX = game.player.x, targetZ = game.playerZ;
-    if (game.stage == Stage::Evasion) {
-        float nearestY = 1e9f;
-        for (const auto& obstacle : game.obstacles)
-            if (obstacle.alive && obstacle.pos.y > game.player.y - obstacle.radius - Game3D::PlayerRadius)
-                nearestY = std::min(nearestY, obstacle.pos.y);
-        const Vec2 opening = openingAt(game, nearestY);
-        targetX = opening.x;
-        targetZ = opening.y;
-    } else {
-        float closest = 1e9f;
-        for (const auto& enemy : game.enemies) {
-            if (!enemy.alive || enemy.timer < 0 || enemy.phase == EnemyPhase::Entering || enemy.phase == EnemyPhase::Returning) continue;
-            const float flight = std::max(0.f, (enemy.pos.y - game.player.y) / Game3D::PlayerShotSpeed);
-            const float x = enemy.pos.x + enemy.velocityX * flight;
-            const float z = enemy.z + enemy.velocityZ * flight;
-            const float dx = x - game.player.x, dz = z - game.playerZ;
-            float distance = dx * dx + dz * dz;
-            if (enemy.phase == EnemyPhase::Diving) distance += 30;
-            if (distance < closest) {
-                closest = distance;
-                targetX = std::clamp(x, -Game3D::PlayerLimitX, Game3D::PlayerLimitX);
-                targetZ = std::clamp(z, Game3D::PlayerMinZ, Game3D::PlayerMaxZ);
-            }
-        }
-        for (const auto& bullet : game.bullets) {
-            if (bullet.ally || !bullet.alive || bullet.forwardSpeed() >= 0) continue;
-            const float flight = (game.player.y - bullet.pos.y) / bullet.forwardSpeed();
-            if (flight < 0 || flight > .75f) continue;
-            const float x = bullet.pos.x + bullet.velocityX * flight;
-            const float z = bullet.z + bullet.velocityZ * flight;
-            const float dx = game.player.x - x, dz = game.playerZ - z;
-            if (dx * dx + dz * dz < 1.1f) {
-                targetZ = game.playerZ < .7f ? game.playerZ + 1.8f : game.playerZ - 1.8f;
-                targetX = game.player.x < 0 ? game.player.x + 1.5f : game.player.x - 1.5f;
-            }
-        }
-    }
-    return {game.player.x > targetX + .07f, game.player.x < targetX - .07f,
-            game.stage != Stage::Evasion, game.playerZ < targetZ - .07f,
-            game.playerZ > targetZ + .07f, game.stage == Stage::Boss};
 }
 
 void checkEvasion(Game3D game) {
@@ -141,6 +70,10 @@ void checkEvasion(Game3D game) {
     check(allThreatened, "no permanent safe spot across 12245 sampled positions including flight boundaries");
 }
 }
+
+#include "MeteorChecks.h"
+#include "OrbitChecks.h"
+#include "BossAttackChecks.h"
 
 void checkRoguelike() {
     auto clearSector = [](Game3D& game) {
@@ -501,6 +434,10 @@ void checkRoguelike() {
 
 int main() {
     try {
+        runEnemyFlightChecks(check);
+        checkMeteorWalls();
+        checkBossOrbit();
+        checkBossAttacks();
         Game3D game;
         game.reset();
         check(game.wave == 1 && game.stage == Stage::Combat && game.remaining() == 12 && game.lives == 3, "fresh campaign starts with 12 enemies and three lives");
@@ -678,7 +615,9 @@ int main() {
         while (camper.stage == Stage::Evasion && camper.phase == Phase::Playing) camper.update({});
         check(camper.lives < 3, "remaining still at the right boundary no longer bypasses evasion");
         ticks(game, 65);
-        check(game.obstacles.size() == 14, "asteroid wall leaves one clear three-dimensional opening");
+        int clearCells = 0;
+        if (!game.obstacles.empty()) openingAt(game, game.obstacles.front().pos.y, &clearCells);
+        check(clearCells == 1, "asteroid wall leaves one clear three-dimensional opening");
         const float obstacleY = game.obstacles.front().pos.y;
         game.update({});
         check(game.obstacles.front().pos.y < obstacleY && game.obstacles.front().z == game.obstacles.front().previousZ, "obstacles approach along real world depth");

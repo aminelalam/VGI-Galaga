@@ -55,6 +55,11 @@ public:
     void GameCommand(UINT key);
     void SetGameVolume(int row, int level);
     int draggingVolume = -1;
+    bool orbitDragging = false;
+    CPoint orbitPointer{};
+    CPoint orbitPending{};
+    void EndOrbitDrag();
+    galaga::Input ReadGameInput();
     void EndVolumeDrag();
     bool GamePointer(CPoint point, bool activate);
     void GameTick();

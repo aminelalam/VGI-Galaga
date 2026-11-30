@@ -3313,7 +3313,7 @@ void CEntornVGIView::OnLButtonDown(UINT nFlags, CPoint point)
 // OnLButtonUp: Funció que es crida quan deixem d'apretar el botó esquerra del mouse.
 void CEntornVGIView::OnLButtonUp(UINT nFlags, CPoint point)
 {
-    if (demoMode) { EndVolumeDrag(); return; }
+    if (demoMode) { EndVolumeDrag(); EndOrbitDrag(); return; }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 // Entorn VGI: Desactivem flag m_ButoEAvall quan deixem d'apretar botó esquerra del mouse.
 	m_ButoEAvall = false;

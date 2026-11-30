@@ -2,91 +2,13 @@
 #include "EntornVGIDoc.h"
 #include "EntornVGIView.h"
 #include "DemoMenuLayout.h"
+#include "VerificationPilot.h"
 #include "RogueProfileStorage.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <fstream>
 #include <stdexcept>
-
-namespace {
-// Read the opening from the visible wall; do not predict the spawn sequence.
-galaga::Vec2 openingAt(const galaga::Game3D& game, float wallY) {
-    std::vector<float> xs, zs;
-    for (const auto& obstacle : game.obstacles) {
-        if (!obstacle.alive || std::abs(obstacle.pos.y - wallY) > .1f) continue;
-        if (std::none_of(xs.begin(), xs.end(), [&](float x) { return std::abs(x - obstacle.pos.x) < .01f; }))
-            xs.push_back(obstacle.pos.x);
-        if (std::none_of(zs.begin(), zs.end(), [&](float z) { return std::abs(z - obstacle.z) < .01f; }))
-            zs.push_back(obstacle.z);
-    }
-    galaga::Vec2 target{game.player.x, game.playerZ};
-    float bestDistance = 1e9f;
-    for (float z : zs) for (float x : xs) {
-        bool free = true;
-        for (const auto& obstacle : game.obstacles) {
-            if (!obstacle.alive || std::abs(obstacle.pos.y - wallY) > .1f) continue;
-            const float dx = x - obstacle.pos.x, dz = z - obstacle.z;
-            const float radius = obstacle.radius + galaga::Game3D::PlayerRadius + .15f;
-            if (dx * dx + dz * dz < radius * radius) free = false;
-        }
-        const float dx = x - game.player.x, dz = z - game.playerZ;
-        const float distance = dx * dx + dz * dz;
-        if (free && distance < bestDistance) {
-            bestDistance = distance;
-            target = {x, z};
-        }
-    }
-    return target;
-}
-
-// Same ordinary-input pilot used by Game3DTests: no state or collider changes.
-galaga::Input campaignInput(const galaga::Game3D& game) {
-    float targetX = game.player.x, targetZ = game.playerZ;
-    if (game.stage == galaga::Stage::Evasion) {
-        float nearestY = 1e9f;
-        for (const auto& obstacle : game.obstacles)
-            if (obstacle.alive && obstacle.pos.y > game.player.y - obstacle.radius - galaga::Game3D::PlayerRadius)
-                nearestY = std::min(nearestY, obstacle.pos.y);
-        const auto opening = openingAt(game, nearestY);
-        targetX = opening.x;
-        targetZ = opening.y;
-    } else {
-        float closest = 1e9f;
-        for (const auto& enemy : game.enemies) {
-            if (!enemy.alive || enemy.timer < 0 || enemy.phase == galaga::EnemyPhase::Entering ||
-                enemy.phase == galaga::EnemyPhase::Returning) continue;
-            const float flight = std::max(0.f, (enemy.pos.y - game.player.y) / galaga::Game3D::PlayerShotSpeed);
-            const float x = enemy.pos.x + enemy.velocityX * flight;
-            const float z = enemy.z + enemy.velocityZ * flight;
-            const float dx = x - game.player.x, dz = z - game.playerZ;
-            float distance = dx * dx + dz * dz;
-            if (enemy.phase == galaga::EnemyPhase::Diving) distance += 30;
-            if (distance < closest) {
-                closest = distance;
-                targetX = std::clamp(x, -galaga::Game3D::PlayerLimitX, galaga::Game3D::PlayerLimitX);
-                targetZ = std::clamp(z, galaga::Game3D::PlayerMinZ, galaga::Game3D::PlayerMaxZ);
-            }
-        }
-        for (const auto& bullet : game.bullets) {
-            if (bullet.ally || !bullet.alive || bullet.forwardSpeed() >= 0) continue;
-            const float flight = (game.player.y - bullet.pos.y) / bullet.forwardSpeed();
-            if (flight < 0 || flight > .75f) continue;
-            const float x = bullet.pos.x + bullet.velocityX * flight;
-            const float z = bullet.z + bullet.velocityZ * flight;
-            const float dx = game.player.x - x, dz = game.playerZ - z;
-            if (dx * dx + dz * dz < 1.1f) {
-                targetZ = game.playerZ < .7f ? game.playerZ + 1.8f : game.playerZ - 1.8f;
-                targetX = game.player.x < 0 ? game.player.x + 1.5f : game.player.x - 1.5f;
-            }
-        }
-    }
-    return {game.player.x > targetX + .07f, game.player.x < targetX - .07f,
-        game.stage != galaga::Stage::Evasion, game.playerZ < targetZ - .07f,
-        game.playerZ > targetZ + .07f, game.stage == galaga::Stage::Boss};
-}
-}
-
 
 bool CEntornVGIView::VerifyDemoRendering() {
     using namespace galaga;
@@ -105,7 +27,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
         if(!gameRendererReady)throw std::runtime_error("renderer not initialized");
         wglMakeCurrent(m_pDC->GetSafeHdc(),m_hRC);
         report<<"OpenGL: "<<glGetString(GL_VERSION)<<"\nRenderer: "<<glGetString(GL_RENDERER)<<"\n";
-        report<<"Scope: Control 2 demo, OpenGL frames and MFC input; prepared gameplay states are labelled.\n";
+        report<<"Scope: final project prototype, OpenGL frames and MFC input; prepared gameplay states are labelled.\n";
         if(!gameRenderer.verifyGpu(report))throw std::runtime_error("invalid static GPU model buffers");
         const auto uploads=gameRenderer.uploadCount();
         glGenFramebuffers(1,&fbo);glGenTextures(1,&color);glGenRenderbuffers(1,&depth);
@@ -339,7 +261,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
             }
             if(game.phase!=Phase::Playing)throw std::runtime_error("unexpected phase in natural run");
             if(game.stage==Stage::Boss)game.selectWeapon(1);else game.selectWeapon(2);
-            game.update(campaignInput(game));
+            game.update(verification::pilot(game));
             if(!sectorCaptured&&game.phase==Phase::Playing&&game.stageTime>2.5f) {
                 capture("21-level-"+std::to_string(game.level));sectorCaptured=true;
             }
@@ -405,7 +327,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
 
         origin="ordinary-input combat after starting a fresh run";
         game.startRun(0xAAu);game.selectWeapon(2);
-        for(int i=0;i<200;++i){game.update(campaignInput(game));game.advanceUi(Game3D::Step);}
+        for(int i=0;i<200;++i){game.update(verification::pilot(game));game.advanceUi(Game3D::Step);}
         capture("30-final-combat");capture("31-final-combat-4x3",1024,768);
         origin="fixture: original model geometry gallery";
         capture("32-original-geometry",1280,720,true,.3f);
@@ -442,6 +364,76 @@ bool CEntornVGIView::VerifyDemoRendering() {
         Game3D clean;
         if(loadRogueProfile(clean,profileTest)||clean.profile.credits!=120)throw std::runtime_error("corrupt profile changed default state");
         report<<"PASS profile persistence roundtrip and corrupt-save fallback; production profile untouched\n";
+
+        origin="sector one, timed from launch, ordinary inputs";
+        game=Game3D{};
+        game.startRun(51);
+        for (int i=0;i<324;++i) game.update({});
+        capture("36-aviso-vanguardia");
+        for (int i=0;i<132;++i) game.update({});
+        capture("37-picados-en-fila");
+        origin="sector two entry fixture; formation geometry determined by the run seed";
+        auto captureFormation = [&](unsigned seed, FormationShape expected, const char* filename) {
+            game.startRun(seed);
+            game.phase=Phase::Upgrade;
+            game.skipUpgrade();
+            for (int tick=0;tick<235;++tick) game.update({});
+            if (game.formationShape!=expected) throw std::runtime_error("unexpected formation variant");
+            capture(filename);
+        };
+        captureFormation(2,FormationShape::Chevron,"44-formacion-cuna");
+        captureFormation(3,FormationShape::Steps,"45-formacion-escalera");
+
+        origin="sector entry fixture; ordinary flight inside the meteor corridor";
+        game.level=2; game.phase=Phase::Upgrade; game.skipUpgrade();
+        int wallCount=0, lastWall=-1;
+        bool earlyWall=false, lateWall=false;
+        for (int i=0;i<60*10 && game.phase==Phase::Playing;++i) {
+            game.update(verification::pilot(game));
+            const auto* gate=game.nextMeteorOpening();
+            if (!gate) continue;
+            if (lastWall!=gate->id) { ++wallCount; lastWall=gate->id; }
+            // Un mismo plano de cámara permite comparar el tamaño real de ambos pasos.
+            if (gate->pos.y-game.player.y>14.f) continue;
+            if (wallCount==1 && !earlyWall) { capture("38-paso-inicial"); earlyWall=true; }
+            if (wallCount==4 && !lateWall) { capture("39-paso-estrecho"); lateWall=true; }
+        }
+        if (!earlyWall || !lateWall) throw std::runtime_error("meteor wall comparison was incomplete");
+        origin="sector four entry fixture; camera driven through native mouse and keyboard input";
+        game.level=3; game.phase=Phase::Upgrade; game.skipUpgrade();
+        for (int i=0;i<40;++i) game.update({});
+        capture("41-jefe-frontal");
+        if (!gameRenderer.orbitInFrame(game)) throw std::runtime_error("boss or ship outside front view");
+        const auto startDrag=clientPoint(300,390), endDrag=clientPoint(690,280);
+        OnLButtonDown(MK_LBUTTON,startDrag); OnMouseMove(MK_LBUTTON,endDrag); OnLButtonUp(0,endDrag);
+        const auto rotation=ReadGameInput();
+        if (rotation.orbitDragX<.6f || ReadGameInput().orbitDragX!=0)
+            throw std::runtime_error("orbital drag lost or counted twice");
+        game.update(rotation);
+        capture("42-jefe-lateral");
+        if (!gameRenderer.orbitInFrame(game) || game.bossWave.phase!=BossWavePhase::Warning)
+            throw std::runtime_error("boss warning not centered after the orbit drag");
+        GameKeyDown('R',0); GameKeyDown(VK_SPACE,0);
+        for (int i=0;i<30;++i) game.update(ReadGameInput());
+        OnKeyUp('R',1,0); OnKeyUp(VK_SPACE,1,0);
+        if (game.orbit.radius>=15 || game.bossHealth>=game.bossMaxHealth)
+            throw std::runtime_error("orbital view, thrust or fire failed from the side");
+        report<<"PASS MFC orbital drag, fixed radius, approach and lateral hit with boss centered\n";
+        origin="sector four fixture; two global attacks with ordinary orbit controls";
+        bool beltSeen=false, capsSeen=false;
+        for (int tick=0; tick<60*20 && !capsSeen; ++tick) {
+            Input evade;
+            evade.right=true;
+            const bool belt=game.bossWave.pattern==BossWavePattern::EquatorialBelt;
+            evade.up=belt && game.orbit.elevation<.62f;
+            evade.down=!belt && game.orbit.elevation>.05f;
+            game.update(evade);
+            if (game.bossWave.phase!=BossWavePhase::Expanding || game.bossWave.radius<8.5f) continue;
+            if (belt && !beltSeen) { capture("43-jefe-ataque-global"); beltSeen=true; }
+            if (!belt && !capsSeen) { capture("46-jefe-descarga-polar"); capsSeen=true; }
+        }
+        if (!beltSeen || !capsSeen) throw std::runtime_error("boss did not show both global patterns");
+        report<<"PASS orbital boss alternates aimed salvos and two all-azimuth attacks\n";
 
         origin="natural idle run: no injected damage or defeat state";
         game.startRun(0xBADu);

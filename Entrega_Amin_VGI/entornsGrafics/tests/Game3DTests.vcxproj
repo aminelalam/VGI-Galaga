@@ -8,5 +8,11 @@
   <PropertyGroup><OutDir>$(ProjectDir)..\bin\tests\$(Configuration)\</OutDir><IntDir>$(ProjectDir)..\build\tests\$(ProjectName)\$(Configuration)\</IntDir></PropertyGroup>
   <ItemDefinitionGroup><ClCompile><LanguageStandard>stdcpp17</LanguageStandard><WarningLevel>Level4</WarningLevel></ClCompile><Link><SubSystem>Console</SubSystem></Link></ItemDefinitionGroup>
   <ItemGroup><ClCompile Include="Game3DTests.cpp"/><ClCompile Include="..\EntornVGI\Game3D.cpp"/></ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="EnemyFlightChecks.h"/>
+    <ClInclude Include="MeteorChecks.h"/>
+    <ClInclude Include="OrbitChecks.h"/>
+    <ClInclude Include="BossAttackChecks.h"/>
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets"/>
 </Project>

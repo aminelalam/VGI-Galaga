@@ -12,6 +12,7 @@ public:
     bool modern() const { return program!=0; }
     bool verifyGpu(std::ostream&) const;
     bool verifyFraming(const Game3D&,std::ostream&);
+    bool orbitInFrame(const Game3D&) const;
     bool verifyLighting(std::ostream&);
     unsigned int uploadCount() const {return models.uploadCount();}
     unsigned int drawCount() const {return draws;}

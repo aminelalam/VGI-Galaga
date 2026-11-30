@@ -145,8 +145,54 @@ private:
                 .13f+.11f*std::sin(clock*.8f+float(i)), .018f);
         }
     }
+    void buildBossWave(const Game3D& game) {
+        const auto& wave = game.bossWave;
+        if (!game.orbitalFight() || wave.phase == BossWavePhase::Rest) return;
+        const auto& boss = game.enemies.front();
+        const glm::vec3 center(boss.pos.x, boss.pos.y, boss.z);
+        const bool belt = wave.pattern == BossWavePattern::EquatorialBelt;
+        const bool charging = wave.phase == BossWavePhase::Warning;
+        const glm::vec3 color = belt ? glm::vec3(1.f,.43f,.1f) : glm::vec3(.83f,.35f,1.f);
+        // La maqueta de aviso rodea el casco. Al emitir, los puntos pasan al
+        // radio físico del frente y usan la misma latitud límite que la colisión.
+        const float radius = charging ? 3.5f : wave.radius;
+        const float edge = wave.edgeLatitude();
+        auto parallel = [&](float latitude, bool boundary) {
+            const float height = radius*std::sin(latitude), width = radius*std::cos(latitude);
+            const int dots = boundary ? 96 : 40;
+            for (int i=0; i<dots; ++i) {
+                const float a = i * 6.2831853f / dots;
+                const glm::vec3 offset(width*std::cos(a),width*std::sin(a),height);
+                add(center+offset,color,boundary ? .95f : .57f, radius*(boundary ? .095f : .08f));
+            }
+        };
+        for (float side : {-1.f,1.f}) {
+            parallel(side*edge,true);
+            if (belt) parallel(side*edge*.5f,false);
+            else {
+                parallel(side*(edge+.28f),false);
+                parallel(side*(edge+.60f),false);
+                parallel(side*1.4f,false);
+            }
+        }
+        if (belt) parallel(0,false);
+    }
+
     void buildWorld(const Game3D& game, glm::vec3 accent, glm::vec3 engineColor) {
         const float clock = game.time;
+        buildBossWave(game);
+        if (const auto* gate = game.nextMeteorOpening()) {
+            // Cuatro marcas en el plano de la abertura. Escalan con la perspectiva
+            // y las tapan las rocas que haya por delante, igual que el resto del mundo.
+            for (int quarter=0; quarter<4; ++quarter) {
+                for (int dot=-2; dot<=2; ++dot) {
+                    const float angle = quarter*1.5707963f + dot*.10f;
+                    const float r = gate->openingRadius*.84f;
+                    add({gate->openingCenter.x+r*std::cos(angle),gate->pos.y-.15f,
+                         gate->openingCenter.y+r*std::sin(angle)}, {.18f,.86f,1.f}, .95f, .29f);
+                }
+            }
+        }
         for (const auto& spark : game.sparks) {
             const float age = std::clamp(spark.age/std::max(.01f,spark.duration),0.f,1.f);
             const glm::vec3 origin(spark.pos.x,spark.pos.y,spark.z);
@@ -168,6 +214,11 @@ private:
         }
         const bool alive = game.rogueMode ? game.health>0 : game.lives>0;
         if (alive && game.respawn<=0) {
+            const auto axes = game.shipAxes();
+            auto attached = [&](float x, float y, float z) {
+                const auto offset = axes.toWorld(x,y,z);
+                return glm::vec3(game.player.x+offset.x,game.player.y+offset.y,game.playerZ+offset.z);
+            };
             // El destello nace en el casco al absorber parte de un impacto. Se dibuja
             // durante el mismo intervalo que el golpe y no modifica la colisión.
             if (game.stage != Stage::Evasion && game.damageFlash > 0 &&
@@ -176,8 +227,7 @@ private:
                 const float radius = .85f + (1.f - remaining) * .55f;
                 for (int i = 0; i < 48; ++i) {
                     const float angle = i * 6.2831853f / 48.f;
-                    add({game.player.x + radius * std::cos(angle), game.player.y,
-                         game.playerZ + radius * .69f * std::sin(angle)},
+                    add(attached(radius * std::cos(angle), 0, radius * .69f * std::sin(angle)),
                         {.50f,.74f,1.f}, remaining * .95f, .23f);
                 }
             }
@@ -185,8 +235,7 @@ private:
             for (float side : {-1.f,1.f}) for (int i=0;i<24;++i) {
                 const float age = float(i)/24.f;
                 const float jitter = std::sin(clock*40.f+i*2.4f)*.025f*age;
-                add({game.player.x+side*separation+jitter,game.player.y-.58f-age*2.4f,
-                     game.playerZ-.02f+std::cos(clock*35+i)*.028f*age},
+                add(attached(side*separation+jitter,-.58f-age*2.4f,-.02f+std::cos(clock*35+i)*.028f*age),
                     glm::mix(glm::vec3(.86f,.98f,1.f),engineColor,std::min(1.f,age*2.1f)),
                     (1.f-age)*.76f,.19f*(1.f-age*.75f));
             }

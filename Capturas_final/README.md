@@ -1,4 +1,4 @@
-# Capturas de la segunda demo
+# Capturas de Galaga 3D · Trabajo final
 
 El verificador genera estas imágenes desde el render OpenGL del juego. Para el recorrido por sectores controla la nave con movimiento, disparo y selección de mejoras. En el hangar y las pruebas de equipo también prepara estados concretos para mostrar las pinturas y los límites de las ranuras.
 
@@ -30,7 +30,16 @@ Cada una de estas tres capturas parte de una nave con todas las ranuras ocupadas
 
 ## Combate, esquiva y jefe
 
-![El HUD en un combate de la demo](30-final-combat.png)
+![Puntuación, nave y equipo durante el combate](30-final-combat.png)
+
+La primera formación normal ocupa tres filas. En la [cuña en V](44-formacion-cuna.png), el centro vuela bajo y los extremos se abren hacia arriba y al fondo. En la [escalera](45-formacion-escalera.png), cada pareja de columnas ocupa un peldaño. En ambas geometrías solo puede salir la nave delantera de cada columna.
+
+| Mecánica | Qué observar en las dos capturas |
+| --- | --- |
+| Ataque en formación | [La vanguardia avisa desde sus puestos](36-aviso-vanguardia.png). Unos instantes después, [las naves salen en fila y dibujan distintos picados](37-picados-en-fila.png). |
+| Corredor de meteoritos | [El primer hueco deja margen a ambos lados de la nave](38-paso-inicial.png). En una pared posterior, [el hueco cambia de posición y se estrecha](39-paso-estrecho.png). |
+| Órbita alrededor del jefe | [Vista frontal al comenzar el combate](41-jefe-frontal.png). Tras arrastrar con el ratón, [la cámara muestra al jefe desde un lateral](42-jefe-lateral.png). |
+| Ataques globales | [El cinturón naranja](43-jefe-ataque-global.png) deja libres las latitudes altas. [La onda violeta de los polos](46-jefe-descarga-polar.png) permite quedarse cerca del ecuador. |
 
 El piloto automático atraviesa el [tramo de asteroides del sector 3](21-level-3.png) y combate con los jefes de los [sectores 8](21-level-8.png) y [12](21-level-12.png). Otra partida empieza con la nave inmóvil para comprobar la [pantalla de derrota](34-natural-defeat.png). El HUD también se comprueba en [formato 4:3](31-final-combat-4x3.png).
 

@@ -1,18 +1,24 @@
-# Galaga 3D · Demo 2 del Control 2
+# Galaga 3D · Prototipo del trabajo final
 
-Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acompañarán hasta el final de la incursión. Esta segunda demo del proyecto VGI está hecha en C++ con MFC y OpenGL para Windows x64.
+Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acompañarán hasta el final de la incursión. Este prototipo amplía el Control 2 en C++ con MFC y OpenGL para Windows x64.
 
-**[Descargar la Demo 2 para Windows](https://github.com/aminelalam/VGI-Galaga/raw/refs/heads/demo/control-2/Demo2/Galaga3D-Demo2-Windows.zip)** · [Ver capturas](Capturas_final/README.md)
+**[Guía de estudio por integrante](GUIA_EQUIPO.md)** · [Capturas del juego](Capturas_final/README.md) · [Versión presentada en el Control 2](https://github.com/aminelalam/VGI-Galaga/tree/demo/control-2)
 
 ![Portada con Iniciar partida, Hangar, Ajustes y Salir](Capturas_final/00-portada.png)
 
 ## Jugar
 
-1. Extrae la carpeta **Galaga3D-Demo2** del ZIP. Dentro encontrarás **INICIAR.cmd**, **Galaga3D.exe** y los recursos. Abre **INICIAR.cmd** o haz doble clic en el ejecutable.
+1. Abre **INICIAR.cmd** o haz doble clic en **Galaga3D.exe** dentro de la carpeta **Galaga3D-TrabajoFinal**. Si usas el ZIP, extrae primero la carpeta completa.
 2. En la portada pulsa **Iniciar partida**. Elige **Normal** o **Difícil**, selecciona **Flecha**, **Delta** o **Doble Motor** y pulsa **Despegar**. Con el teclado, usa **Tab** para alternar la dificultad, **1–3** para elegir nave e **Intro** para despegar.
 3. Vuela con **WASD** o las **flechas** y mantén **Espacio** para disparar. **Q** lanza el misil especial cuando ha terminado de recargarse.
 
-La nave se desplaza a izquierda y derecha y cambia de altura. Los disparos salen a su altura y avanzan hacia la formación. En cada ciclo encontrarás dos sectores de combate, un corredor de asteroides en primera persona y un jefe. Si lo derrotas, comienza otro ciclo más difícil. Las maniobras de aproximación y de órbita alrededor del jefe quedan para las pruebas posteriores al Control 2.
+En los dos primeros sectores, observa la línea que tienes delante. Los enemigos expuestos avisan y salen escalonados para atacar. Cuando vuelven, atraviesan un punto de paso antes de recuperar su sitio. En el tercer sector verás desde la cabina varias paredes de meteoritos. La posición del hueco cambia según la semilla de la incursión y el paso se va estrechando.
+
+En Normal, las primeras naves se ordenan en filas. La semilla decide en qué orden aparecen la cuña y la escalera en los sectores 2 y 5. En Difícil ya puedes ver una de estas dos figuras en el sector 1. Fíjate en los extremos elevados de la [cuña](Capturas_final/44-formacion-cuna.png) y en las parejas que forman cada [peldaño de la escalera](Capturas_final/45-formacion-escalera.png).
+
+En el cuarto sector entras en órbita alrededor del jefe. **Arrastra con el botón izquierdo** o usa **WASD / flechas** para rodearlo. **R** reduce el radio y **F** lo aumenta. El cañón apunta hacia el jefe desde tu posición actual.
+
+El **pulso ecuatorial** naranja barre toda la vuelta a media altura. Sube o baja para dejarlo pasar. La **descarga polar** violeta cubre los dos polos. Vuelve hacia el ecuador para cruzar por la zona segura. La marca blanca del indicador muestra tu elevación. Entre dos ondas el jefe también dispara una salva hacia tu posición. Cambiar de lado sigue sirviendo para esquivar esa salva. [Pulso ecuatorial](Capturas_final/43-jefe-ataque-global.png) · [Descarga polar](Capturas_final/46-jefe-descarga-polar.png)
 
 ## Mostrar la dificultad en clase
 
@@ -67,6 +73,7 @@ Empiezas con 100 puntos de vida y una regeneración base de 2 puntos por segundo
 | Sorteo | Ir al hangar tras el giro | Clic o H |
 | Hangar y sorteo | Volver | Clic o Esc, una vez parado el sorteo |
 | En vuelo | Moverse y cambiar de altura | WASD o flechas |
+| Jefe | Orbitar, acercarse y alejarse | Arrastre izquierdo o WASD / flechas para girar, R / F para variar el radio |
 | En combate | Disparar / lanzar el misil especial | Espacio / Q |
 | En combate | Disparo simple, doble, triple o misil | 1 / 2 / 3 / 4 |
 | Mejoras | Elegir una carta visible | Clic o el número de la carta. Intro elige la primera |
@@ -91,7 +98,7 @@ El juego guarda en `%LOCALAPPDATA%\VGI\Galaga3D-Rogue\profile.v1` las pinturas, 
 
 Para jugar basta con el paquete de Windows x64. Para compilar el proyecto necesitas Visual Studio 2022 o 2026, C++ de escritorio, MFC y el SDK de Windows.
 
-Desde la raíz del repositorio, ejecuta `build-demo.cmd`. Compila en Release x64, ejecuta las pruebas de simulación y recorre doce sectores en el verificador gráfico. Al terminar encontrarás el juego listo en `dist/Galaga3D-Demo2/`. La configuración predeterminada usa un controlador OpenGL 3.3 o superior. Para preparar la misma demo con Mesa por software, ejecuta este comando desde el repositorio.
+Desde la raíz del repositorio, ejecuta [build-demo.cmd](build-demo.cmd). Compila en Release x64, ejecuta las pruebas de simulación y recorre doce sectores en el verificador gráfico. Al terminar encontrarás el juego en `dist/Galaga3D-TrabajoFinal/`. La configuración predeterminada usa el controlador OpenGL 3.3 o superior del equipo. Para preparar el juego con Mesa por software, ejecuta este comando desde el repositorio.
 
 ```powershell
 .\build-demo.cmd -Verify -Package -SoftwareRenderer
@@ -103,6 +110,8 @@ El script descarga Mesa la primera vez que lo necesita. Para comprimir la carpet
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-final.ps1 -PublishCopy
 ```
 
-El ZIP y su suma de comprobación se generan en `dist/`. La opción `-PublishCopy` los copia también en `Demo2/` para su distribución en GitHub. La simulación y las reglas de equipo están en `Game3D.cpp`, la entrada en `GameView3D.cpp` y el dibujo en `Renderer2D.cpp` y `Renderer3D.cpp`. La solución de Visual Studio está en `Entrega_Amin_VGI/entornsGrafics/Galaga3D.sln`.
+El script crea `dist/Galaga3D-TrabajoFinal-Windows.zip` y su suma SHA-256. Con `-PublishCopy` también guarda ambos en la carpeta local `TrabajoFinal/`.
+
+Para editar el juego, abre la [solución de Visual Studio](Entrega_Amin_VGI/entornsGrafics/Galaga3D.sln) desde la carpeta de código. En la [guía del equipo](GUIA_EQUIPO.md) encontrarás qué función estudiar para cada parte. Puedes empezar por [las curvas de los enemigos](Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h), [la generación del corredor en Game3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp) o [la órbita del jefe](Entrega_Amin_VGI/entornsGrafics/EntornVGI/BossOrbit.h).
 
 La nebulosa del fondo se creó con ImageGen para esta demo. Las naves, los asteroides y los proyectiles se dibujan en 3D durante la partida. El juego suaviza sus contornos automáticamente con hasta cuatro muestras por píxel, según lo que admita la GPU. Los rótulos usan una fuente incluida en el paquete, con filtrado al cambiar de tamaño. El proyecto y sus pruebas se han preparado con asistencia de Codex. [Informe de verificación](Capturas_final/render-report.txt)

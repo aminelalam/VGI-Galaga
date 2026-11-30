@@ -51,7 +51,7 @@ if ($Package) {
             Copy-Item -LiteralPath $file.FullName -Destination $target -Force
         }
     }
-    $destination = Join-Path $repo 'dist\Galaga3D-Demo2'
+    $destination = Join-Path $repo 'dist\Galaga3D-TrabajoFinal'
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
     Copy-Item -LiteralPath $executable -Destination $destination -Force
     $packagedMesa = Join-Path $destination 'opengl32.dll'
@@ -83,7 +83,6 @@ if ($Package) {
         Copy-AssetTree (Join-Path $source 'third_party\mesa\licenses') $mesaLicenses
         Copy-Item -LiteralPath (Join-Path $source 'third_party\mesa\README.md') -Destination (Join-Path $licenses 'MESA-ORIGEN.md') -Force
     }
-    Copy-Item -LiteralPath (Join-Path $repo 'README.md') -Destination (Join-Path $destination 'LEEME.md') -Force
     $gallery = Join-Path $repo 'Capturas_final'
     $galleryTarget = Join-Path $destination 'Capturas_final'
     [void][IO.Directory]::CreateDirectory($galleryTarget)
@@ -98,5 +97,19 @@ if ($Package) {
     }
     Copy-Item -LiteralPath (Join-Path $captureSource 'render-report.txt') -Destination $galleryTarget -Force
     Copy-Item -LiteralPath (Join-Path $repo 'INICIAR.cmd') -Destination $destination -Force
+    # En el paquete jugable se pueden abrir las imágenes. Para el resto se
+    # conserva la ruta que el lector puede buscar en su copia del código.
+    function Write-PortableGuide([string]$SourceName, [string]$OutputName) {
+        $guide = [IO.File]::ReadAllText((Join-Path $repo $SourceName))
+        $guide = [regex]::Replace($guide, '\[([^\]]+)\]\(([^()]+)\)', {
+            param($link)
+            $target = [Uri]::UnescapeDataString($link.Groups[2].Value)
+            if ($target -match '^https?://' -or (Test-Path -LiteralPath (Join-Path $destination $target))) { return $link.Value }
+            return $link.Groups[1].Value + ' (`' + $target + '`)'
+        })
+        [IO.File]::WriteAllText((Join-Path $destination $OutputName), $guide)
+    }
+    Write-PortableGuide 'GUIA_EQUIPO.md' 'GUIA_EQUIPO.md'
+    Write-PortableGuide 'README.md' 'LEEME.md'
     Write-Output "Demo lista: $destination\Galaga3D.exe"
 }

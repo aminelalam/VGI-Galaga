@@ -360,6 +360,26 @@ void Renderer2D::background(const Game3D& g,int width,int height){
     }
     finish();
 }
+void Renderer2D::bossWavePanel(const Game3D& g) {
+    const auto& wave = g.bossWave;
+    if (wave.phase==BossWavePhase::Rest) return;
+    const bool belt=wave.pattern==BossWavePattern::EquatorialBelt;
+    const Color danger=belt ? Color{1.f,.53f,.16f} : Color{.84f,.58f,1.f};
+    const Color safe{.21f,.84f,.94f}, ink{.95f,.97f,1.f};
+    panel(955,109,295,107,danger);
+    text(belt ? "PULSO ECUATORIAL" : "DESCARGA POLAR",973,121,15,danger);
+    text(belt ? "SUBE O BAJA" : "VUELVE AL ECUADOR",973,147,11,ink);
+    const float x=974.f, track=254.f;
+    const auto mark = [&](float latitude) { return x + track*(.5f + latitude/(2.f*BossOrbit::MaxElevation)); };
+    const float left=mark(-wave.edgeLatitude()), right=mark(wave.edgeLatitude());
+    quad(x,172,track,5,belt ? safe : danger);
+    quad(left,172,right-left,5,belt ? danger : safe);
+    quad(mark(g.orbit.elevation)-2,167,4,15,ink);
+    text(wave.phase==BossWavePhase::Warning ? "CARGANDO" : u8"EN EXPANSIÓN",973,190,9,ink);
+    const bool dangerHere=wave.dangerous(g.orbit.elevation,g.orbit.radius,Game3D::PlayerRadius);
+    text(dangerHere ? "EN SU TRAYECTORIA" : "FUERA DE LA ONDA",1082,190,9,dangerHere ? danger : safe);
+}
+
 void Renderer2D::overlay(const Game3D& g,int width,int height){
     begin(width,height);
     const Color whiteC{.91f,.95f,1},yellow{1,.78f,.28f},red{1,.3f,.35f},cyan{.25f,.87f,1},green{.35f,1,.69f},muted{.48f,.61f,.72f};
@@ -373,7 +393,7 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
     const Color modeColor = hard ? yellow : cyan;
     const char* modeName = hard ? u8"DIFÍCIL" : "NORMAL";
     if(base){
-        text("VGI / DEMO 2",42,28,10,muted);
+        text("VGI / TRABAJO FINAL",42,28,10,muted);
         text(u8"CRÉDITOS  "+std::to_string(g.profile.credits),995,28,12,yellow);
         line(42,50,1238,50,1,{.15f,.31f,.43f,.7f});
         text("PERFIL LOCAL",42,686,8,muted);
@@ -545,8 +565,18 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
         text(u8"CRÉDITOS  "+std::to_string(g.profile.credits),1000,19,11,yellow);
         text(g.stage==Stage::Evasion?"ESQUIVA / CABINA":"ARMA  "+std::string(weapons[std::clamp(int(g.weapon),0,3)]),1000,48,11,whiteC);
         if(g.stage==Stage::Boss){quad(420,92,440,6,{.19f,.065f,.10f});quad(420,92,440.f*std::max(0,g.bossHealth)/std::max(1,g.bossMaxHealth),6,red);}
-        if(g.stage==Stage::Evasion)text("RESISTE  "+std::to_string(std::max(0,int(std::ceil(g.stageDuration-g.stageTime))))+" S",640,109,13,yellow,true);
-        else if(g.stage==Stage::Combat)text("HOSTILES  "+std::to_string(g.remaining()),640,107,10,muted,true);
+        if(g.stage==Stage::Evasion) {
+            text("RESISTE  "+std::to_string(std::max(0,int(std::ceil(g.stageDuration-g.stageTime))))+" S",640,109,13,yellow,true);
+            if (const auto* gate=g.nextMeteorOpening()) {
+                std::ostringstream width;
+                width<<"ANCHO DEL PASO  "<<std::fixed<<std::setprecision(2)<<gate->openingRadius*2.f;
+                text(width.str(),640,132,10,cyan,true);
+            }
+        }
+        else if(g.stage==Stage::Combat) {
+            text("HOSTILES  "+std::to_string(g.remaining()),640,107,10,muted,true);
+            if (g.rogueMode) text(g.formationName(),640,127,10,cyan,true);
+        }
         if(g.rogueMode){
             const bool regen=g.health<g.maxHealth&&g.health>0&&g.regenDelay<=0&&g.phase==Phase::Playing;
             const float ratio=std::clamp(g.health/std::max(1.f,g.maxHealth),0.f,1.f);
@@ -566,11 +596,22 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
             text("VIDAS  "+std::to_string(g.lives),30,662,13,cyan);
             text(u8"CAMPAÑA CLÁSICA",1020,662,10,muted);
         }
-        text("WASD VOLAR   ESPACIO DISPARAR   1-4 ARMAS   P PAUSA",30,601,8,muted);
+        if (g.orbitalFight()) {
+            text(u8"ÓRBITA   RADIO " + std::to_string(int(std::round(g.orbit.radius))),640,112,12,cyan,true);
+            if (g.phase==Phase::Playing) {
+                bossWavePanel(g);
+                if (g.bossWave.phase==BossWavePhase::Rest && g.enemies.front().phase==EnemyPhase::Warning)
+                    text("SALVA INMINENTE",640,144,13,yellow,true);
+            }
+            text(u8"ARRASTRA O USA WASD PARA GIRAR   R ACERCAR   F ALEJAR   ESPACIO DISPARAR",30,601,9,whiteC);
+        } else {
+            text(g.stage==Stage::Evasion ? "WASD / FLECHAS  ESQUIVAR   P PAUSA" :
+                "WASD VOLAR   ESPACIO DISPARAR   1-4 ARMAS   P PAUSA",30,601,8,muted);
+        }
         const std::string special=g.specialCooldown<=0?"Q  MISIL LISTO":"Q  RECARGA "+std::to_string(int(std::ceil(g.specialCooldown)))+" S";
         text(g.stage==Stage::Evasion?"ARMAS EN ESPERA":special,1028,601,9,g.stage!=Stage::Evasion&&g.specialCooldown<=0?yellow:muted);
-        if (g.stageTime < 2.5f && g.phase == Phase::Playing) {
-            const char* approach = g.stage == Stage::Evasion ? "BUSCA LOS HUECOS ENTRE LOS ASTEROIDES" :
+        if (g.stageTime < 2.5f && g.phase == Phase::Playing && !g.orbitalFight()) {
+            const char* approach = g.stage == Stage::Evasion ? "ATRAVIESA LAS MARCAS AZULES" :
                 g.stage == Stage::Boss ? u8"ACORAZADO EN APROXIMACIÓN" : u8"CONTACTOS EN APROXIMACIÓN";
             if (g.rogueMode && g.level > 1 && (g.level - 1) % 4 == 0) {
                 text("NUEVO CICLO   /   AMENAZA " + std::to_string(g.threatCycle()),640,147,16,yellow,true);
@@ -584,7 +625,7 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
             quad(0,83,1280,637,{.001f,.004f,.012f,.78f});panel(280,170,720,380,g.phase==Phase::Defeat?red:cyan,true);
             text(g.phase==Phase::Paused?"EN PAUSA":g.phase==Phase::Victory?"SECTOR LIBERADO":u8"INCURSIÓN TERMINADA",640,208,28,g.phase==Phase::Defeat?red:whiteC,true);
             if(g.phase==Phase::Paused){
-                text("WASD / FLECHAS  VOLAR",640,274,14,whiteC,true);
+                text(g.orbitalFight() ? u8"RATÓN / WASD  ORBITAR    R / F  DISTANCIA" : "WASD / FLECHAS  VOLAR",640,274,14,whiteC,true);
                 text(g.stage==Stage::Evasion?u8"BUSCA LOS HUECOS. LAS ARMAS ESTÁN EN ESPERA.":"ESPACIO DISPARAR   1-4 ARMAS   Q MISIL",640,314,11,muted,true);
                 button(ui::resume,"[P]  REANUDAR",cyan,17,true);
                 button(ui::pauseSettings,"[O]  AJUSTES",whiteC,17);

@@ -12,6 +12,8 @@ std::uint32_t nextRunSeed() {
 }
 
 void CEntornVGIView::ClearGameInput() {
+    EndOrbitDrag();
+    orbitPending = CPoint(0, 0);
     gameKeys.fill(false);
     gameAccumulator = 0;
     gameClock = std::chrono::steady_clock::now();
@@ -56,7 +58,7 @@ BOOL CEntornVGIView::PreTranslateMessage(MSG* message) {
         if (key == 'A' || key == 'D' || key == 'W' || key == 'S' || key == 'Q' || key == 'E' ||
             key == 'H' || key == 'T' || key == 'M' || key == 'O' || key == VK_TAB || key == VK_F2 ||
             key == VK_LEFT || key == VK_RIGHT || key == VK_UP || key == VK_DOWN || key == VK_SPACE ||
-            key == 'P' || key == 'R' || key == '1' || key == '2' || key == '3' || key == '4' ||
+            key == 'P' || key == 'R' || key == 'F' || key == '1' || key == '2' || key == '3' || key == '4' ||
             key == VK_RETURN || key == VK_ESCAPE) {
             if (message->message == WM_KEYDOWN) OnKeyDown(key, 1, UINT(message->lParam >> 16));
             else OnKeyUp(key, 1, UINT(message->lParam >> 16));
@@ -164,8 +166,27 @@ void CEntornVGIView::EndVolumeDrag() {
     if (GetCapture() == this) ReleaseCapture();
 }
 
+void CEntornVGIView::EndOrbitDrag() {
+    if (!orbitDragging) return;
+    orbitDragging = false;
+    if (GetCapture() == this) ReleaseCapture();
+}
+
 bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
     using namespace galaga;
+    if (game.phase == Phase::Playing && game.orbitalFight()) {
+        if (activate) {
+            orbitDragging = true;
+            orbitPointer = point;
+            SetCapture();
+        } else if (orbitDragging && GetCapture() == this) {
+            orbitPending += point - orbitPointer;
+            orbitPointer = point;
+        } else {
+            EndOrbitDrag();
+        }
+        return true;
+    }
     CRect client;
     GetClientRect(&client);
     const auto view = ui::fitViewport(client.Width(), client.Height());
@@ -266,6 +287,20 @@ bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
         return false;
     }
 }
+galaga::Input CEntornVGIView::ReadGameInput() {
+    galaga::Input input{gameKeys['A'] || gameKeys[VK_LEFT],gameKeys['D'] || gameKeys[VK_RIGHT],gameKeys[VK_SPACE],
+        gameKeys['W'] || gameKeys[VK_UP],gameKeys['S'] || gameKeys[VK_DOWN],gameKeys['Q'],gameKeys['R'],gameKeys['F']};
+    if (orbitPending.x || orbitPending.y) {
+        CRect client;
+        GetClientRect(&client);
+        const float sensitivity = 3.14159265f / std::max(1, int(client.Height()));
+        input.orbitDragX = orbitPending.x * sensitivity;
+        input.orbitDragY = -orbitPending.y * sensitivity;
+        orbitPending = CPoint(0, 0);
+    }
+    return input;
+}
+
 void CEntornVGIView::GameTick() {
     using galaga::Phase;
     const auto now = std::chrono::steady_clock::now();
@@ -296,16 +331,15 @@ void CEntornVGIView::GameTick() {
     }
 
     gameAccumulator += std::min(elapsed, .1);
-    const galaga::Input input{gameKeys['A'] || gameKeys[VK_LEFT],gameKeys['D'] || gameKeys[VK_RIGHT],gameKeys[VK_SPACE],
-        gameKeys['W'] || gameKeys[VK_UP],gameKeys['S'] || gameKeys[VK_DOWN],gameKeys['Q']};
     const int oldShots = game.shots, oldHits = game.hits, oldLives = game.lives, oldLevel = game.level;
     const float oldHealth = game.health;
     const auto oldStage = game.stage;
     int steps = 0;
     while (gameAccumulator >= galaga::Game3D::Step && steps++ < 5) {
-        game.update(input);
+        // Consumir el arrastre una sola vez aunque este fotograma recupere varios pasos.
+        game.update(ReadGameInput());
         gameAccumulator -= galaga::Game3D::Step;
-        if (game.phase != Phase::Playing) { gameAccumulator = 0; break; }
+        if (game.phase != Phase::Playing) { ClearGameInput(); break; }
     }
     if (gameAccumulator >= galaga::Game3D::Step) gameAccumulator = std::fmod(gameAccumulator, double(galaga::Game3D::Step));
     if (game.shots > oldShots) gameAudio.play(galaga::SoundEvent::Shot);

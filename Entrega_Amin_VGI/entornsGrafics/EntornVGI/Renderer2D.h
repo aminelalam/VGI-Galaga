@@ -39,6 +39,7 @@ private:
     void glow(float x,float y,float radius,Color);
     void circle(float x,float y,float radius,Color,float thickness=1);
     void panel(float x,float y,float w,float h,Color accent,bool selected=false);
+    void bossWavePanel(const Game3D&);
     void moduleIcon(ModuleType type, float x, float y, Color color);
     void equipmentSlots(const Game3D&, float y, bool expanded);
     static Color skinColor(int);
