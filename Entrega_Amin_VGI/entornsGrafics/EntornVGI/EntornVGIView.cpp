@@ -67,6 +67,8 @@ BEGIN_MESSAGE_MAP(CEntornVGIView, CView)
 	ON_WM_LBUTTONDOWN()
 	ON_WM_LBUTTONUP()
 	ON_WM_MOUSEMOVE()
+    ON_WM_MOUSELEAVE()
+    ON_WM_CAPTURECHANGED()
 	ON_WM_MOUSEWHEEL()
 	ON_WM_PAINT()
 	ON_WM_RBUTTONDOWN()
@@ -628,6 +630,7 @@ void CEntornVGIView::OnEndPrinting(CDC* /*pDC*/, CPrintInfo* /*pInfo*/)
 
 void CEntornVGIView::OnContextMenu(CWnd* /* pWnd */, CPoint point)
 {
+    if (demoMode) return;
 #ifndef SHARED_HANDLERS
 	theApp.GetContextMenuManager()->ShowPopupMenu(IDR_POPUP_EDIT, point.x, point.y, this, TRUE);
 #endif
@@ -885,6 +888,15 @@ void CEntornVGIView::OnSize(UINT nType, int cx, int cy)
 // Entorn VGI: MODIFICACIÓ ->Establim les mides de la finestra actual
 	w = cx;
 	h = cy;
+    if (demoMode && pointerInside) {
+        // Al redimensionar desde la izquierda o desde arriba cambia el origen cliente.
+        CPoint cursor;
+        if (::GetCursorPos(&cursor)) {
+            ScreenToClient(&cursor);
+            aimPointer = cursor;
+        }
+        RefreshPointerAim();
+    }
 }
 
 void CEntornVGIView::OnInitialUpdate()
@@ -917,6 +929,7 @@ void CEntornVGIView::OnPaint()
     if(demoMode) {
         if(gameRendererReady) {
             wglMakeCurrent(m_pDC->GetSafeHdc(),m_hRC);
+            RefreshPointerAim();
             gameRenderer.draw(game,w,h);
             SwapBuffers(m_pDC->GetSafeHdc());
             wglMakeCurrent(nullptr,nullptr);
@@ -3313,7 +3326,13 @@ void CEntornVGIView::OnLButtonDown(UINT nFlags, CPoint point)
 // OnLButtonUp: Funció que es crida quan deixem d'apretar el botó esquerra del mouse.
 void CEntornVGIView::OnLButtonUp(UINT nFlags, CPoint point)
 {
-    if (demoMode) { EndVolumeDrag(); EndOrbitDrag(); return; }
+    if (demoMode) {
+        pointerFiring = false;
+        if (orbitDragging) { pointerInside = false; game.pointerAim = {}; }
+        EndVolumeDrag();
+        if (!orbitDragging && GetCapture() == this) ReleaseCapture();
+        return;
+    }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 // Entorn VGI: Desactivem flag m_ButoEAvall quan deixem d'apretar botó esquerra del mouse.
 	m_ButoEAvall = false;
@@ -3348,6 +3367,7 @@ void CEntornVGIView::OnLButtonUp(UINT nFlags, CPoint point)
 // OnRButtonDown: Funció que es crida quan s'apreta el botó dret del mouse.
 void CEntornVGIView::OnRButtonDown(UINT nFlags, CPoint point)
 {
+    if (demoMode) { BeginOrbitDrag(point); return; }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 
 // Entorn VGI: Detectem en quina posició s'ha apretat el botó esquerra del
@@ -3362,6 +3382,7 @@ void CEntornVGIView::OnRButtonDown(UINT nFlags, CPoint point)
 // OnRButtonUp: Funció que es crida quan deixem d'apretar el botó dret del mouse.
 void CEntornVGIView::OnRButtonUp(UINT /* nFlags */, CPoint point)
 {
+    if (demoMode) { EndOrbitDrag(); return; }
 // Entorn VGI: Desactivem flag m_ButoEAvall quan deixem d'apretar botó esquerra del mouse.
 	m_ButoDAvall = false;
 
@@ -3394,7 +3415,9 @@ void CEntornVGIView::OnRButtonUp(UINT /* nFlags */, CPoint point)
 void CEntornVGIView::OnMouseMove(UINT nFlags, CPoint point)
 {
     if (demoMode) {
-        ::SetCursor(::LoadCursor(nullptr, GamePointer(point, false) ? IDC_HAND : IDC_ARROW));
+        const bool active = GamePointer(point, false);
+        ::SetCursor(active && game.phase == galaga::Phase::Playing ? nullptr :
+            ::LoadCursor(nullptr, active ? IDC_HAND : IDC_ARROW));
         return;
     }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado

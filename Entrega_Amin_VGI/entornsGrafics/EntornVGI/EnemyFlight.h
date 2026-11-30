@@ -4,22 +4,38 @@
 
 namespace galaga::flight {
 using Point3 = FlightVector;
-inline constexpr float BlockSpacing = 2.65f;
+inline constexpr float FormationHalfWidth = 5.3f;
+inline constexpr float LayerSpacing = 2.65f;
+inline constexpr int VolumeLayers = 3;
 
-inline Point3 formationSlot(FormationShape shape, int row, int column, int side) {
+inline bool hasLayers(FormationShape shape) {
+    return shape == FormationShape::Prism || shape == FormationShape::Pyramid;
+}
+
+inline bool occupiedFormationSlot(FormationShape shape, int row, int column, int side, int layer) {
+    const int inset = std::min({row, column, side - 1 - row, side - 1 - column});
+    if (shape == FormationShape::Prism) {
+        if (layer != 1) return inset == 0;
+        const bool edgeRow = row == 0 || row == side - 1;
+        const bool edgeColumn = column == 0 || column == side - 1;
+        return edgeRow && edgeColumn;
+    }
+    return shape != FormationShape::Pyramid || layer == 0 || inset == layer;
+}
+
+inline Point3 formationSlot(FormationShape shape, int row, int column, int side, int layer) {
     const float middle = (side - 1) * .5f;
+    const float spacing = FormationHalfWidth / middle;
     const auto center = Game3D::FormationCenter;
-    Point3 cell{center.x + (column - middle) * BlockSpacing, center.y + (row - middle) * BlockSpacing, center.z};
-    // Las filas comparten plano. Al rodear el cuadrado se descubren las
-    // naves que ocultaba la primera fila. Las variantes desplazan columnas.
+    const float height = hasLayers(shape) ? (layer - 1) * LayerSpacing : 0.f;
     float offset = 0.f;
     if (shape == FormationShape::Chevron)
         offset = 2.f * std::abs(column - middle) / middle - 1.f;
     else if (shape == FormationShape::Steps)
         offset = 2.f * static_cast<float>(column / 2) / ((side - 1) / 2) - 1.f;
-    cell.y += 1.45f * offset;
-    cell.z += .42f * offset;
-    return cell;
+    return {center.x + (column - middle) * spacing,
+            center.y + (row - middle) * spacing + 1.45f * offset,
+            center.z + height + .42f * offset};
 }
 
 inline Point3 classicFormationSlot(FormationShape shape, int row, int column, int side) {
@@ -68,6 +84,7 @@ inline Point3 catmullRom(Point3 p0, Point3 p1, Point3 p2, Point3 p3, float t) {
 }
 
 inline constexpr float WarningSeconds = .8f, LaunchStagger = .35f;
+inline constexpr float OrbitalLaunchStagger = .7f;
 inline constexpr float JoinSeconds = 1.55f, LegSeconds = .92f;
 inline constexpr float DiveSeconds = JoinSeconds + 2 * LegSeconds;
 inline constexpr float ReturnSeconds = 3 * LegSeconds + JoinSeconds;
@@ -97,21 +114,25 @@ inline float departureEnd(int group, bool exitRight) {
     return group == 2 ? 1.f : -1.f;
 }
 
-inline AttackRoute makeBlockRoute(Point3 pilot, int side, int group, bool exitRight) {
+inline AttackRoute makeBlockRoute(Point3 pilot, int group, bool exitRight, bool layered, float lineZ) {
     const auto center = Game3D::FormationCenter;
     const BlockFace face = attackFace(pilot, group);
     const BlockFace across = face.right();
-    const float halfWidth = (side - 1) * BlockSpacing * .5f;
     const float end = departureEnd(group, exitRight);
     const float above = pilot.z >= center.z ? 1.f : -1.f;
 
-    // Las puertas quedan fuera del bloque y al otro lado de su plano de altura.
-    // Así las últimas naves pueden formar la fila sin atravesar un puesto ocupado.
+    // Si el piloto está cerca de la altura de la fila, la puerta queda por
+    // fuera de las capas. Así hay espacio para virar tras reunirse.
+    float gateZ = layered ? lineZ : center.z - above * 9.f;
+    if (layered && lineZ != center.z && std::abs(pilot.z - lineZ) < 9.f) {
+        const float outward = std::copysign(1.f, lineZ - center.z);
+        gateZ = pilot.z + outward * 9.f;
+    }
     const auto gate = [&](float along) {
-        const float outward = halfWidth + 8.5f;
+        const float outward = FormationHalfWidth + 8.5f;
         return Point3{center.x + outward * face.x + along * 2.f * across.x,
                       center.y + outward * face.y + along * 2.f * across.y,
-                      center.z - above * 9.f};
+                      gateZ};
     };
     const Point3 leave = gate(end);
     const Point3 dock = gate(group == 0 ? -end : end);
@@ -127,7 +148,8 @@ inline AttackRoute makeBlockRoute(Point3 pilot, int side, int group, bool exitRi
     const float gateRadius = std::hypot(leave.x - center.x, leave.y - center.y);
     const float meanRadius = (gateRadius + pilotRadius) * .5f;
     const Point3 approach = orbitPoint(aim - winding * std::clamp(std::abs(toward) * .5f, .62f, 1.25f),
-                                      meanRadius + 3.5f, (leave.z + pilot.z) * .5f + above * 4.2f);
+                                      std::max(gateRadius + 4.f, meanRadius + 3.5f),
+                                      (leave.z + pilot.z) * .5f + above * 4.2f);
 
     // Si la puerta de regreso queda justo detrás del blanco, completamos otra
     // vuelta en el mismo sentido. Un viraje cerrado juntaría a las seguidoras.
@@ -135,13 +157,15 @@ inline AttackRoute makeBlockRoute(Point3 pilot, int side, int group, bool exitRi
     if (returnArc < 1.55f) returnArc += fullTurn;
     const float clearance = std::max(0.f, returnArc - 4.5f) * 2.f;
     const Point3 flyPast = orbitPoint(aim + winding * returnArc / 3.f,
-                                     std::max(halfWidth + 10.f, pilotRadius + 3.f) + clearance,
+                                     std::max(FormationHalfWidth + 10.f, pilotRadius + 3.f) + clearance,
                                      pilot.z - above * 2.7f);
     const Point3 returning = orbitPoint(aim + winding * returnArc * 2.f / 3.f,
-                                       meanRadius + 4.f + clearance, dock.z - above * 5.5f);
+                                       std::max(gateRadius + 4.f, meanRadius + 4.f) + clearance + (layered ? 2.f : 0.f),
+                                       dock.z - above * 5.5f);
     // Catmull–Rom utiliza estos dos controles para fijar la tangente en las puertas.
     const Point3 before{approach.x - 12.f * face.x, approach.y - 12.f * face.y, approach.z};
-    const Point3 after{returning.x - 12.f * face.x, returning.y - 12.f * face.y, returning.z + above * 5.f};
+    const Point3 after{returning.x - 12.f * face.x, returning.y - 12.f * face.y,
+                       returning.z + (layered ? 0.f : above * 5.f)};
     return {{before, leave, approach, pilot, flyPast, returning, dock, after}};
 }
 
@@ -171,21 +195,35 @@ inline Point3 columnPosition(const AttackRoute& path, float seconds) {
     return catmullRom(path[i], path[i+1], path[i+2], path[i+3], progress - i);
 }
 
-inline Point3 dockingHandle(const AttackRoute& path, int gate, float direction) {
+inline Point3 dockingHandle(const AttackRoute& path, int gate, float direction, float degree = 3.f) {
     // En Catmull–Rom la velocidad en el nudo es (siguiente - anterior)/(2·duración).
-    // Un extremo Bézier tiene velocidad 3·(extremo - control)/duración.
-    // Al igualarlas, la nave conserva velocidad y rumbo al entrar y salir de la fila.
-    const float factor = direction * JoinSeconds / (6.f * LegSeconds);
+    // Igualamos la velocidad de su extremo Bézier para conservar velocidad y rumbo.
+    const float factor = direction * JoinSeconds / (2.f * degree * LegSeconds);
     return weightedSum(path[gate], path[gate+1], path[gate-1], {}, 1.f, factor, -factor, 0.f);
 }
 
-inline Point3 divePosition(const AttackRoute& path, Point3 departure, float seconds) {
+inline Point3 orbitalDocking(const AttackRoute& path, int gate, Point3 slot, float direction, float t) {
+    // El control adicional separa la nave perpendicularmente al borde antes
+    // de converger con la fila. El último control conserva la tangente de la puerta.
+    const auto face = attackFace(path[gate], 0);
+    const Point3 outside{slot.x + 4.5f * face.x, slot.y + 4.5f * face.y, slot.z};
+    const auto handle = dockingHandle(path, gate, direction, 4.f);
+    t = std::clamp(t, 0.f, 1.f);
+    const Point3 a = bezier(slot, slot, outside, handle, t);
+    const Point3 b = bezier(slot, outside, handle, path[gate], t);
+    return weightedSum(a, b, {}, {}, 1.f-t, t, 0.f, 0.f);
+}
+
+inline Point3 divePosition(const AttackRoute& path, Point3 departure, float seconds, bool orbital = false) {
     if (seconds >= JoinSeconds) return columnPosition(path, seconds - JoinSeconds);
+    if (orbital) return orbitalDocking(path, 1, departure, -1.f, seconds / JoinSeconds);
     return bezier(departure, departure, dockingHandle(path, 1, -1.f), path[1], seconds / JoinSeconds);
 }
 
-inline Point3 returnPosition(const AttackRoute& path, Point3 slot, float seconds) {
+inline Point3 returnPosition(const AttackRoute& path, Point3 slot, float seconds, bool orbital = false) {
     if (seconds < 3 * LegSeconds) return columnPosition(path, seconds + 2 * LegSeconds);
-    return bezier(path[6], dockingHandle(path, 6, 1.f), slot, slot, (seconds - 3 * LegSeconds) / JoinSeconds);
+    const float t = (seconds - 3 * LegSeconds) / JoinSeconds;
+    if (orbital) return orbitalDocking(path, 6, slot, 1.f, 1.f - t);
+    return bezier(path[6], dockingHandle(path, 6, 1.f), slot, slot, t);
 }
 }

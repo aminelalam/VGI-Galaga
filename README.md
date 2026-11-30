@@ -10,13 +10,13 @@ Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acomp
 
 1. Abre **INICIAR.cmd** o haz doble clic en **Galaga3D.exe** dentro de la carpeta **Galaga3D-TrabajoFinal**. Si usas el ZIP, extrae primero la carpeta completa.
 2. En la portada pulsa **Iniciar partida**. Elige **Normal** o **Difícil**, selecciona **Flecha**, **Delta** o **Doble Motor** y pulsa **Despegar**. Con el teclado, usa **Tab** para alternar la dificultad, **1–3** para elegir nave e **Intro** para despegar.
-3. En la primera oleada, usa **WASD** para alinear la mira con una nave y **Espacio** para disparar. Arrastra con el botón izquierdo o usa las **flechas** para rodear a los enemigos. **Q** lanza el misil especial cuando termina de recargarse.
+3. Mueve el **ratón** sobre una nave y haz **clic izquierdo** para disparar. Mantén el botón para repetir el tiro. **WASD** mueve tu nave, el **arrastre derecho** o las **flechas** te permiten rodear la formación y **Q** lanza el misil especial.
 
-En Normal empiezas con 16 enemigos. El cuadrado tiene cuatro columnas a lo ancho y cuatro filas en profundidad. Los puestos permanecen fijos mientras cada nave gira el morro hacia ti. Para ver las cuatro naves interiores, sube un poco la cámara y mira el bloque en diagonal. Para atacar por detrás, rodéalo media vuelta, baja hasta el plano de las naves y alinea la mira con una columna. El primer casco que encuentres protegerá a los que tiene detrás hasta que lo destruyas. [El bloque en perspectiva](Capturas_final/57-bloque-en-perspectiva.png) · [Disparo desde la retaguardia](Capturas_final/56-disparo-trasero.png)
+El cuadrado tiene cinco filas de cinco naves en Normal. El prisma y la pirámide ocupan tres alturas: puedes pasar por encima, invertir la nave y atacar desde abajo. Un enemigo situado delante de otro intercepta el disparo. Para abrir una columna, apunta a su primera nave y deja la mira ahí mientras disparas. [Prisma](Capturas_final/60-prisma.png) · [Pirámide](Capturas_final/61-piramide.png) · [Mira sobre un blindado de la retaguardia](Capturas_final/59-mira-raton.png)
 
-Espera sin disparar y fíjate en el borde que se ilumina. La primera fila atacante sale por el lado que da al jugador. Sus naves se incorporan una detrás de otra al picado, comparten el giro y regresan a sus puestos. En las siguientes salidas intervienen los flancos derecho e izquierdo según el lado desde el que miras la formación al darse el aviso. Para disparar desde su puesto, cada enemigo tiene que apuntarte y tener el tiro libre de compañeros. También encontrarás formaciones en flecha y escalera. En el sector 3 entras en la cabina y esquivas las paredes de meteoritos por un hueco cada vez más estrecho. [Flecha](Capturas_final/44-formacion-cuna.png) · [Escalera](Capturas_final/45-formacion-escalera.png) · [Salida por el flanco](Capturas_final/48-flanco-derecho.png)
+Espera al aviso para ver cómo una fila sale por el borde de su capa. Las naves comparten la curva del picado y giran hacia el punto donde estabas cuando se encendió el aviso. Solo pueden disparar si te encaran y tienen libre la trayectoria. En el sector 3 empieza el corredor de meteoritos. Anticipa el frenado al entrar en cada hueco: si vas hacia la derecha y sueltas **D**, la nave sigue un poco más. Un toque de **A** acorta ese recorrido. [Salida por el flanco](Capturas_final/48-flanco-derecho.png)
 
-En el cuarto sector entras en órbita alrededor del jefe. **Arrastra con el botón izquierdo** o usa **WASD / flechas** para rodearlo. **R** reduce el radio y **F** lo aumenta. El cañón apunta hacia el jefe desde tu posición actual.
+En el sector 4 puedes rodear al jefe con el **botón derecho**, las **flechas** o **WASD**. **R** acerca y **F** aleja. Si mantienes **↑** acabarás viendo el combate boca abajo y, si continúas, completarás la vuelta. La misma maniobra funciona alrededor de las formaciones. [Vuelo invertido](Capturas_final/58-vuelo-invertido.png)
 
 El **pulso ecuatorial** naranja se esquiva subiendo o bajando. La **descarga polar** violeta deja paso cerca del ecuador. En el visor de la derecha, la barra superior indica si tu altura es segura. En la inferior, la marca de color avanza hasta la raya blanca de tu nave. Cuando se juntan, el frente está a tu distancia. Entre ondas, el jefe lanza una salva que puedes esquivar girando a un lado. [Impacto en el ecuador](Capturas_final/52-onda-contacto.png) · [Esquiva a la misma distancia](Capturas_final/53-onda-paso-seguro.png)
 
@@ -24,11 +24,14 @@ Para la parte de OpenGL, la guía incluye el reparto de los **17 VAO**, el cálc
 
 ## Mostrar la dificultad en clase
 
-Para comparar los modos en menos de un minuto, empieza en **Normal** y mira el contador de hostiles antes de disparar. Espera a la primera salva, pulsa **P** y vuelve al menú con **Esc**. Repite en **Difícil**. La matriz inicial de 4 × 4 puestos pasa a 5 × 5, y pueden disparar hasta dos naves por salva si te tienen a tiro. El nivel de **Amenaza** aparece junto al marcador.
+Para comparar los modos en clase, apunta la figura y el número de hostiles antes de disparar. En Difícil aumenta el tamaño de la base y hasta dos naves pueden disparar por salva. El nivel de **Amenaza** figura junto al marcador.
 
 | Primer ciclo | Normal | Difícil |
 | --- | ---: | ---: |
-| Enemigos al entrar en el sector 1 | 16 (4 × 4) | 25 (5 × 5) |
+| Cuadrado completo | 25 | 36 |
+| Flecha o escalera | 25 | 36 |
+| Prisma de tres alturas | 36 | 44 |
+| Pirámide escalonada | 34 | 52 |
 | Naves que disparan por salva de formación | 1 | Hasta 2 |
 | Duración del corredor de asteroides del sector 3 | 10 s | 11,5 s |
 | Vida del jefe del sector 4 | 36 | 54 |
@@ -74,12 +77,13 @@ Empiezas con 100 puntos de vida y una regeneración base de 2 puntos por segundo
 | Sorteo | Girar | Clic, Intro o Espacio |
 | Sorteo | Ir al hangar tras el giro | Clic o H |
 | Hangar y sorteo | Volver | Clic o Esc, una vez parado el sorteo |
-| Formación | Rodear el bloque horizontal o verticalmente | Arrastre con el botón izquierdo o flechas |
-| Formación | Desplazar la nave para alinear el cañón con un enemigo | A / D a los lados, W / S arriba y abajo |
+| Formación | Girar en cualquier dirección, también sobre los polos | Arrastre con el botón derecho o flechas |
+| Formación | Desplazar la nave con inercia | WASD. La tecla contraria acorta el frenado |
 | Formación | Acercarse / alejarse | R / F |
 | Corredor de meteoritos | Moverse y cambiar de altura | WASD o flechas |
-| Jefe | Orbitar, acercarse y alejarse | Arrastre izquierdo o WASD / flechas para girar, R / F para variar el radio |
-| En combate | Disparar / lanzar el misil especial | Espacio / Q |
+| Jefe | Orbitar, acercarse y alejarse | Arrastre derecho, WASD o flechas para girar. R / F para variar el radio |
+| En combate | Apuntar y disparar | Ratón y clic izquierdo. Espacio también dispara |
+| En combate | Lanzar el misil especial | Q |
 | En combate | Disparo simple, doble, triple o misil | 1 / 2 / 3 / 4 |
 | Mejoras | Elegir una carta visible | Clic o el número de la carta. Intro elige la primera |
 | Mejoras | Pasar sin instalar o continuar con el equipo al máximo | Botón de continuar o Espacio. Intro también continúa si se han agotado las mejoras |

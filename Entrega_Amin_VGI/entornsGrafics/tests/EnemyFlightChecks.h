@@ -6,58 +6,69 @@
 template<typename Check>
 void checkFormationShapes(Check check) {
     using namespace galaga;
+    constexpr std::array<FormationShape, 5> shapes{FormationShape::Square, FormationShape::Prism,
+        FormationShape::Pyramid, FormationShape::Chevron, FormationShape::Steps};
+    constexpr std::array<std::array<int, 3>, 5> normalLayers{{{25,0,0}, {16,4,16}, {25,8,1}, {25,0,0}, {25,0,0}}};
+    constexpr std::array<std::array<int, 3>, 5> hardLayers{{{36,0,0}, {20,4,20}, {36,12,4}, {36,0,0}, {36,0,0}}};
     std::array<bool, 3> openingShapes{};
-    bool filled = true, ordered = true, distinct = true, reachable = true, repeatable = true;
+    bool filled = true, distinct = true, reachable = true, repeatable = true;
     bool completeBlock = true;
     for (unsigned seed = 1; seed <= 36; ++seed) {
-        Game3D wave, replay;
+        Game3D wave, replay, hard;
         wave.startRun(seed);
         replay.startRun(seed);
-        openingShapes[static_cast<int>(wave.formationShape)] = true;
-        std::array<bool, 3> block{};
-        for (int sector = 1; sector <= 5; ++sector) {
+        hard.selectDifficulty(Difficulty::Hard);
+        hard.startRun(seed);
+        const auto shapeIndex = [&](FormationShape shape) {
+            return static_cast<std::size_t>(std::find(shapes.begin(), shapes.end(), shape) - shapes.begin());
+        };
+        openingShapes.at(shapeIndex(wave.formationShape)) = true;
+        std::array<bool, shapes.size()> block{};
+        for (int sector = 1; sector <= 9; ++sector) {
             if (wave.stage == Stage::Combat) {
-                const int n = wave.formationSide;
-                filled &= wave.remaining() == n * n;
-                block[static_cast<int>(wave.formationShape)] = true;
-                repeatable &= wave.formationShape == replay.formationShape;
-                for (int i = 0; i < wave.remaining(); ++i) {
-                    const auto& e = wave.enemies[i];
-                    filled &= e.row == i / n && e.column == i % n;
-                    if (e.column > 0) ordered &= wave.enemies[i - 1].slot.x < e.slot.x;
-                    if (e.row > 0) ordered &= wave.enemies[i - n].slot.y < e.slot.y;
-                    if (wave.formationShape == FormationShape::Square) {
-                        // Al mirar de frente, las naves de una columna se tapan.
-                        ordered &= e.slot.x == wave.enemies[e.column].slot.x && e.slotZ == wave.enemies.front().slotZ;
+                const auto index = shapeIndex(wave.formationShape);
+                block.at(index) = true;
+                repeatable &= wave.formationShape == replay.formationShape && wave.formationShape == hard.formationShape;
+                for (const Game3D* game : {&wave, &hard}) {
+                    const int n = game->formationSide;
+                    std::array<int, 3> layers{};
+                    bool occupied[3][6][6]{};
+                    for (const auto& e : game->enemies) {
+                        ++layers.at(e.layer);
+                        filled &= !occupied[e.layer][e.row][e.column];
+                        occupied[e.layer][e.row][e.column] = true;
+                        const auto center = Game3D::FormationCenter;
+                        const int inset = std::min({e.row, e.column, n-1-e.row, n-1-e.column});
+                        if (wave.formationShape == FormationShape::Prism)
+                            distinct &= inset == 0 && (e.layer != 1 || ((e.row == 0 || e.row == n-1) &&
+                                                                       (e.column == 0 || e.column == n-1)));
+                        if (wave.formationShape == FormationShape::Pyramid && e.layer > 0) distinct &= inset == e.layer;
+                        if (index < 3) {
+                            const float height = index == 0 ? center.z : center.z + (e.layer-1)*flight::LayerSpacing;
+                            distinct &= e.slotZ == height;
+                        }
+                        reachable &= std::hypot(e.slot.x-center.x,e.slot.y-center.y,e.slotZ-center.z) <
+                                     Game3D::FormationStrafeLimit + e.radius;
                     }
-                    const auto center = Game3D::FormationCenter;
-                    reachable &= std::hypot(e.slot.x-center.x,e.slot.y-center.y,e.slotZ-center.z) <
-                                 Game3D::FormationStrafeLimit + e.radius;
-                }
-                const auto& left = wave.enemies.front();
-                const auto& middle = wave.enemies[n / 2];
-                const auto& right = wave.enemies[n - 1];
-                switch (wave.formationShape) {
-                case FormationShape::Square: {
-                    const float width = right.slot.x-left.slot.x;
-                    const float depth = wave.enemies[(n-1)*n].slot.y-left.slot.y;
-                    distinct &= left.slot.y==right.slot.y && std::abs(width-depth)<.001f;
-                    break;
-                }
-                case FormationShape::Chevron: distinct &= left.slot.y==right.slot.y && middle.slot.y<left.slot.y; break;
-                case FormationShape::Steps: distinct &= left.slot.y==wave.enemies[1].slot.y && left.slot.y<right.slot.y; break;
+                    const auto& firstRow = game->enemies;
+                    if (game->formationShape == FormationShape::Chevron)
+                        distinct &= firstRow.front().slot.y == firstRow[n-1].slot.y && firstRow[n/2].slot.y < firstRow.front().slot.y;
+                    if (game->formationShape == FormationShape::Steps)
+                        distinct &= firstRow.front().slot.y == firstRow[1].slot.y && firstRow[n-1].slot.y > firstRow.front().slot.y;
+                    filled &= layers == (game == &wave ? normalLayers.at(index) : hardLayers.at(index));
                 }
             }
-            wave.phase = replay.phase = Phase::Upgrade;
+            wave.phase = replay.phase = hard.phase = Phase::Upgrade;
             wave.skipUpgrade();
             replay.skipUpgrade();
+            hard.skipUpgrade();
         }
         completeBlock &= std::all_of(block.begin(), block.end(), [](bool seen) { return seen; });
     }
-    check(filled && ordered, "all cells of the square matrix are occupied, including interior rows and columns");
-    check(distinct && reachable, "the square spans equally far across and back; arrow and steps retain distinct footprints");
+    check(filled, "each difficulty fills the expected number of unique slots per layer");
+    check(distinct && reachable, "the square is flat, the prism is hollow and the pyramid narrows through distinct, reachable layers");
     check(repeatable && completeBlock && std::all_of(openingShapes.begin(), openingShapes.end(), [](bool seen) { return seen; }),
-          "each shape can open a run; a seed reproduces all three shapes across the first three combat sectors");
+          "the square and both volumes can open a run, with the chevron and steps closing the seeded five-combat rotation");
 }
 
 template<typename Check>
@@ -65,16 +76,62 @@ void runEnemyFlightChecks(Check check) {
     using namespace galaga;
     checkFormationShapes(check);
     Game3D game;
-    game.startRun(1); // Un cuadrado de 4 × 4 en el primer sector Normal.
+    game.startRun(1); // Cuadrado del primer sector Normal.
     game.respawn = 90.f; // Se observa una escuadra entera sin bajas por contacto.
     std::reverse(game.enemies.begin(), game.enemies.end());
-    constexpr int side = 4;
+    const int side = game.formationSide;
     const auto flying = [](const Enemy& e) {
         return e.phase == EnemyPhase::Diving || e.phase == EnemyPhase::Returning;
     };
     const auto distance = [](flight::Point3 a, flight::Point3 b) {
         return std::hypot(std::hypot(a.x-b.x, a.y-b.y), a.z-b.z);
     };
+    bool layeredLines = true, clearLayers = true, clearFollowers = true;
+    struct Viewpoint { float yaw, elevation; Vec2 offset; };
+    const Viewpoint viewpoints[]{
+        {3.4f, -BossOrbit::MaxElevation, {}}, {3.4f, 0.f, {}}, {3.4f, BossOrbit::MaxElevation, {}},
+        {0.f, -.45f, {}}, {.7f, -.45f, {9.f, -9.f}}
+    };
+    for (unsigned seed : {2u, 8u}) {
+        for (Difficulty mode : {Difficulty::Normal, Difficulty::Hard}) {
+            for (const auto& viewpoint : viewpoints) {
+                Game3D volume;
+                volume.selectDifficulty(mode);
+                volume.startRun(seed);
+                volume.orbit = BossOrbit{viewpoint.yaw, viewpoint.elevation, Game3D::FormationMinRadius};
+                volume.formationOffset = viewpoint.offset;
+                volume.update({});
+                volume.respawn = 60.f;
+                std::array<bool, flight::VolumeLayers> launched{};
+                int finishedLines = 0;
+                bool wasActive = false;
+                for (int tick = 0; tick < 60*50 && finishedLines < flight::VolumeLayers; ++tick) {
+                    volume.update({});
+                    int activeLayer = -1;
+                    for (const auto& e : volume.enemies) {
+                        if (e.phase != EnemyPhase::Warning && !flying(e)) continue;
+                        if (activeLayer < 0) activeLayer = e.layer;
+                        layeredLines &= e.layer == activeLayer;
+                        if (!flying(e)) continue;
+                        launched.at(e.layer) = true;
+                        for (const auto& other : volume.enemies) {
+                            if (other.id == e.id) continue;
+                            const bool separated = distance({e.pos.x,e.pos.y,e.z},{other.pos.x,other.pos.y,other.z}) >= e.radius + other.radius;
+                            if (other.phase == EnemyPhase::Formation || other.phase == EnemyPhase::Warning) clearLayers &= separated;
+                            if (flying(other)) clearFollowers &= separated;
+                        }
+                    }
+                    if (wasActive && activeLayer < 0) ++finishedLines;
+                    wasActive = activeLayer >= 0;
+                }
+                layeredLines &= finishedLines == flight::VolumeLayers &&
+                    std::all_of(launched.begin(), launched.end(), [](bool seen) { return seen; });
+            }
+        }
+    }
+    check(layeredLines, "each volume launches one row at a time and rotates through all three layers");
+    check(clearLayers, "volumetric attack lines clear the parked hulls when leaving and returning at the equator and both poles");
+    check(clearFollowers, "volumetric followers keep their clearance even on close turns and near the poles");
     // Unir las posiciones evita saltos. Comparamos también las velocidades
     // a ambos lados de los empalmes para detectar un frenazo o un giro brusco.
     bool smooth = true, separated = true;
@@ -146,7 +203,7 @@ void runEnemyFlightChecks(Check check) {
         check(clear,"the departing and returning line clears the hulls still in their cells");
     }
     for (int group = 0; group < 3; ++group) {
-        std::array<int, side> departure{};
+        std::vector<int> departure(side);
         std::vector<flight::Point3> leaderTrail;
         int sharedDiveSamples = 0, sharedReturnSamples = 0;
         bool selected = false, together = true, docked = false;
@@ -189,8 +246,8 @@ void runEnemyFlightChecks(Check check) {
         }
         bool staggered = departure[0] > 0;
         for (int i = 1; i < side; ++i)
-            staggered &= std::abs((departure[i]-departure[i-1])*Game3D::Step - flight::LaunchStagger) <= 1.1f*Game3D::Step;
-        check(selected && staggered && docked, "the four ships depart one by one and all recover their assigned slots");
+            staggered &= std::abs((departure[i]-departure[i-1])*Game3D::Step - flight::OrbitalLaunchStagger) <= 1.1f*Game3D::Step;
+        check(selected && staggered && docked, "the ships depart one by one and all recover their assigned slots");
         check(together && sharedDiveSamples > 120 && sharedReturnSamples > 180,
               "followers trace the leader's recorded positions during both the dive and the return");
     }
@@ -204,7 +261,7 @@ void runEnemyFlightChecks(Check check) {
     const auto leader = std::find_if(damaged.enemies.begin(), damaged.enemies.end(), [&](const Enemy& e) {
         return e.alive && flying(e) && e.launchOrder == 0;
     });
-    check(leader != damaged.enemies.end(), "a gap in the lower row still allows the other three ships to launch");
+    check(leader != damaged.enemies.end(), "a gap in the lower row still allows the rest of the line to launch");
     const int leaderId = leader->id;
     Game3D intact = damaged;
     leader->alive = false;
@@ -222,7 +279,7 @@ void runEnemyFlightChecks(Check check) {
             if (wing.row > 0) sameFlight &= wing.phase == EnemyPhase::Formation;
             if (wing.row == 0 && wing.phase == EnemyPhase::Formation) ++docked;
         }
-        backInSlot = docked == 2;
+        backInSlot = docked == side - 2;
     }
     check(sameFlight && backInSlot, "loss of the leader leaves the other ships' timetable and path intact");
 }

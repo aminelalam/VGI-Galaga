@@ -195,7 +195,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
         clickButton(ui::difficultyButton(1));
         clickHud(640, 573);
         if (game.phase != Phase::Playing || game.selectedShip != 1 || game.profile.difficulty != Difficulty::Hard ||
-            game.level != 1 || game.enemies.size() != 25)
+            game.level != 1 || game.formationSide != 6 || game.enemies.size() < 36)
             throw std::runtime_error("launch did not start a hard sector with Delta");
         for (int tick=0; tick<210; ++tick) game.update({});
         capture("35-modo-dificil");
@@ -410,26 +410,44 @@ bool CEntornVGIView::VerifyDemoRendering() {
         if(loadRogueProfile(clean,profileTest)||clean.profile.credits!=120)throw std::runtime_error("corrupt profile changed default state");
         report<<"PASS profile persistence roundtrip and corrupt-save fallback; production profile untouched\n";
 
-        // Tres semillas del sector 1 permiten comparar las figuras a la
-        // misma distancia, con la misma cámara y las dieciséis naves vivas.
-        origin="ordinary sector one; complete formations before the first dive";
+        // La semilla y el sector determinan la figura. Las fotografiamos a la
+        // misma distancia, una vez que la última nave llega a su puesto.
+        origin="sector entry fixture, full formation before its first dive";
         game=Game3D{};
-        auto captureFormation = [&](unsigned seed, FormationShape expected, const char* filename) {
+        auto captureFormation = [&](unsigned seed, FormationShape expected, int count, const char* filename, int sector=1) {
             game.startRun(seed);
-            for (int tick=0;tick<235;++tick) game.update({});
-            if (game.formationShape!=expected || game.remaining()!=16)
-                throw std::runtime_error("unexpected sector one formation");
+            if (sector>1) {
+                game.level=sector-1;
+                game.phase=Phase::Upgrade;
+                game.skipUpgrade();
+            }
+            for (int tick=0;tick<235;++tick) {
+                Input turn;
+                // La diagonal separa en la imagen las tres capas de la figura.
+                if (tick<25 && (expected==FormationShape::Prism || expected==FormationShape::Pyramid))
+                    turn.orbitDragX=.021f;
+                game.update(turn);
+            }
+            if (game.level!=sector || game.formationShape!=expected || game.remaining()!=count)
+                throw std::runtime_error(std::string("unexpected formation in ") + filename);
             capture(filename);
         };
-        captureFormation(2,FormationShape::Chevron,"44-formacion-cuna");
-        captureFormation(8,FormationShape::Steps,"45-formacion-escalera");
-        captureFormation(1,FormationShape::Square,"47-formacion-cuadrada");
-        measureFrame(gameRenderer,game,"square-16",report);
+        game.profile.difficulty=Difficulty::Hard;
+        captureFormation(8,FormationShape::Pyramid,52,"62-piramide-dificil");
+        measureFrame(gameRenderer,game,"pyramid-52",report);
+        game.profile.difficulty=Difficulty::Normal;
+        captureFormation(1,FormationShape::Chevron,25,"44-formacion-cuna",6);
+        captureFormation(1,FormationShape::Steps,25,"45-formacion-escalera",9);
+        captureFormation(2,FormationShape::Prism,36,"60-prisma");
+        captureFormation(8,FormationShape::Pyramid,34,"61-piramide");
+        const Game3D pyramid = game;
+        captureFormation(1,FormationShape::Square,25,"47-formacion-cuadrada");
+        measureFrame(gameRenderer,game,"square-25",report);
 
         // Arrastrar en la ventana permite comprobar también la conversión
         // de píxeles a ángulos, tal y como se usa al jugar.
         const Game3D frontBlock=game;
-        auto dragAroundBlock = [&](float yaw, float pitch) {
+        auto dragOrbit = [&](float yaw, float pitch) {
             CRect client;
             GetClientRect(&client);
             constexpr float pi=3.14159265f;
@@ -437,9 +455,9 @@ bool CEntornVGIView::VerifyDemoRendering() {
             const CPoint delta(int(std::lround(yaw * client.Height()/pi)),int(std::lround(-pitch * client.Height()/pi)));
             const CPoint from(center.x-delta.x/2,center.y-delta.y/2);
             const CPoint to(from.x+delta.x,from.y+delta.y);
-            OnLButtonDown(MK_LBUTTON,from);
-            OnMouseMove(MK_LBUTTON,to);
-            OnLButtonUp(0,to);
+            OnRButtonDown(MK_RBUTTON,from);
+            OnMouseMove(MK_RBUTTON,to);
+            OnRButtonUp(0,to);
             float appliedYaw=0.f, appliedPitch=0.f;
             for (int tick=0;tick<120;++tick) {
                 const auto controls=ReadGameInput();
@@ -456,16 +474,30 @@ bool CEntornVGIView::VerifyDemoRendering() {
             if (!gameRenderer.orbitInFrame(game))
                 throw std::runtime_error(std::string("pilot or block outside camera frame: ") + filename);
         };
-        origin="one stationary 4x4 formation observed from an oblique angle, the flank and rear with mouse drags";
-        dragAroundBlock(.64f,.24f);
+        origin="the same pyramid during a vertical orbit using the right mouse button";
+        game=pyramid;
+        for (int quarter=1;quarter<=4;++quarter) {
+            dragOrbit(0.f,1.5707963f);
+            if (quarter==2) {
+                if (game.shipAxes().up.z>-.8f) throw std::runtime_error("camera did not invert across the pole");
+                captureOrbit("58-vuelo-invertido");
+            }
+        }
+        const auto returnedUp=game.shipAxes().up, initialUp=pyramid.shipAxes().up;
+        if (std::hypot(returnedUp.x-initialUp.x,returnedUp.y-initialUp.y,returnedUp.z-initialUp.z)>.035f)
+            throw std::runtime_error("complete vertical orbit did not restore the camera");
+        report<<"PASS full pitch orbit: native right drags cross both poles and recover the starting orientation\n";
+        game=frontBlock;
+        origin="one stationary 5x5 formation observed from an oblique angle, the flank and rear with right mouse drags";
+        dragOrbit(.64f,.24f);
         for (int tick=0;tick<24;++tick) game.update({});
         captureOrbit("57-bloque-en-perspectiva");
         game=frontBlock;
-        dragAroundBlock(1.5707963f,0.f);
+        dragOrbit(1.5707963f,0.f);
         for (int tick=0;tick<24;++tick) game.update({});
         captureOrbit("54-bloque-lateral");
         const auto beforeTurn=game.enemies.front().forward;
-        dragAroundBlock(1.5707963f,0.f);
+        dragOrbit(1.5707963f,0.f);
         for (int tick=0;tick<38;++tick) game.update({});
         captureOrbit("55-bloque-retaguardia");
         const auto& turned=game.enemies.front();
@@ -478,46 +510,61 @@ bool CEntornVGIView::VerifyDemoRendering() {
             if (front.pos.x!=rear.pos.x || front.pos.y!=rear.pos.y || front.z!=rear.z)
                 throw std::runtime_error("orbiting moved a ship out of its matrix cell");
         }
-        report<<"PASS formation orbit: same sixteen world positions, native side and rear views, independent hull rotation\n";
+        report<<"PASS formation orbit: same 25 world positions, native side and rear views, independent hull rotation\n";
         game=frontBlock;
 
-        // A ras del cuadrado la última fila tapa a las otras tres. Alineamos
-        // el cañón simple con un blindado por detrás mediante los mandos reales.
-        dragAroundBlock(3.14159265f,-game.orbit.elevation);
-        const auto rearTarget=std::find_if(game.enemies.begin(),game.enemies.end(),[&](const Enemy& e) {
-            return e.row==game.formationSide-1 && e.column==game.formationSide/2;
+        // Primero nivelamos la vista para superponer las cinco naves de cada
+        // columna. Desde detrás apuntamos con el ratón a un blindado descentrado.
+        dragOrbit(0.f, -game.orbit.elevation);
+        dragOrbit(3.14159265f, 0.f);
+        const auto rearTarget = std::find_if(game.enemies.begin(), game.enemies.end(), [&](const Enemy& e) {
+            return e.row == game.formationSide - 1 && e.column == game.formationSide / 2 + 1;
         });
-        if (rearTarget==game.enemies.end()) throw std::runtime_error("missing rear matrix cell");
-        const int rearId=rearTarget->id, initialHull=rearTarget->hp;
-        bool fired=false, rearHit=false;
-        for (int tick=0;tick<100 && !rearHit;++tick) {
-            const auto axes=game.shipAxes();
-            const FlightVector delta{rearTarget->pos.x-game.player.x,rearTarget->pos.y-game.player.y,rearTarget->z-game.playerZ};
-            const float sideways=delta.x*axes.right.x + delta.y*axes.right.y + delta.z*axes.right.z;
-            const float vertical=delta.x*axes.up.x + delta.y*axes.up.y + delta.z*axes.up.z;
-            if (std::abs(sideways)>.09f) GameKeyDown(sideways>0 ? 'D' : 'A',0);
-            if (std::abs(vertical)>.09f) GameKeyDown(vertical>0 ? 'W' : 'S',0);
-            if (!fired && std::hypot(sideways,vertical)<.14f) {
-                GameKeyDown(VK_SPACE,0);
-                fired=true;
-            }
-            game.update(ReadGameInput());
-            for (UINT keyCode : {UINT('A'),UINT('D'),UINT('W'),UINT('S'),UINT(VK_SPACE)}) OnKeyUp(keyCode,1,0);
-            rearHit=rearTarget->hp<initialHull;
-        }
-        if (!fired || !rearHit || std::any_of(game.enemies.begin(),game.enemies.end(),[&](const Enemy& e){
+        if (rearTarget == game.enemies.end()) throw std::runtime_error("missing rear matrix cell");
+        const int rearId = rearTarget->id, initialHull = rearTarget->hp;
+        const auto aim = gameRenderer.projectToHud(game, {rearTarget->pos.x, rearTarget->pos.y, rearTarget->z});
+        if (std::abs(aim.x - 640.f) < 30.f) throw std::runtime_error("expected off-centre aim test");
+        const auto targetPixel = clientPoint(aim.x, aim.y);
+        OnMouseMove(0, targetPixel);
+        game.update(ReadGameInput());
+        FlightVector hitPoint{};
+        const auto* picked = game.pointerTarget(hitPoint);
+        if (!picked || picked->id != rearId) throw std::runtime_error("cursor did not pick the visible rear armour");
+        captureOrbit("59-mira-raton");
+        // Un clic que empieza y termina entre dos ticks también debe disparar.
+        OnLButtonDown(MK_LBUTTON, targetPixel);
+        OnLButtonUp(0, targetPixel);
+        // El jugador ya puede estar señalando otra cosa al llegar el próximo tick.
+        OnMouseMove(0,clientPoint(1040.f,215.f));
+        for (int tick=0; tick<60 && rearTarget->hp==initialHull; ++tick) game.update(ReadGameInput());
+        if (rearTarget->hp == initialHull || std::any_of(game.enemies.begin(),game.enemies.end(),[&](const Enemy& e){
                 return e.id!=rearId && e.hp!=e.maxHp;
-            })) throw std::runtime_error("manual rear shot did not hit the first hull in the line");
-        origin="single rear shot through keyboard controls, all sixteen matrix slots still occupied";
+            })) throw std::runtime_error("manual rear click did not hit the first hull in the line");
+        origin="one off-centre rear shot with native mouse movement and a short left click";
         captureOrbit("56-disparo-trasero");
-        report<<"PASS keyboard strafe and single shot from behind: rear armour hit before three farther rows\n";
+        // Apuntar al vacío tampoco debe desviar la bala hacia el enemigo más próximo.
+        const auto emptyPixel=clientPoint(1040.f,215.f);
+        OnMouseMove(0,emptyPixel);
+        game.update(ReadGameInput());
+        if (!game.pointerAim.active || game.pointerTarget(hitPoint)) throw std::runtime_error("empty cursor selected an enemy");
+        OnLButtonDown(MK_LBUTTON,emptyPixel);
+        OnRButtonDown(MK_LBUTTON|MK_RBUTTON,emptyPixel);
+        OnMouseMove(MK_LBUTTON|MK_RBUTTON,emptyPixel+CPoint(12,0));
+        const auto combined=ReadGameInput();
+        if (!combined.fire || combined.orbitDragX<=0.f || !game.pointerAim.active)
+            throw std::runtime_error("held mouse fire stopped while orbiting");
+        OnRButtonUp(MK_LBUTTON,emptyPixel+CPoint(12,0));
+        OnLButtonUp(0,emptyPixel+CPoint(12,0));
+        report<<"PASS native two-button input: aiming and firing while dragging around the formation\n";
+        report<<"PASS native mouse aim: off-centre ray, short click hits the first rear hull; empty space stays unlocked\n";
+        ClearGameInput();
         game=frontBlock;
 
         // Seguimos una sola partida. Moverse después del aviso deja pasar el
         // convoy entero y permite fotografiar los dos flancos de esa matriz.
         origin="one ordinary square wave; player dodges the three attack lines without firing";
         const char* dives[]{"37-picados-en-fila","48-flanco-derecho","49-flanco-izquierdo"};
-        // En el ataque frontal se ven las cuatro juntas justo después de que
+        // En el ataque frontal se ven las naves juntas justo después de que
         // la primera rebase al piloto. En los flancos se ven durante la salida.
         const EnemyPhase capturePhase[]{EnemyPhase::Returning, EnemyPhase::Diving, EnemyPhase::Diving};
         const float captureTime[]{.37f, 2.65f, 1.08f};
@@ -594,12 +641,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
         for (int i=0;i<40;++i) game.update({});
         capture("41-jefe-frontal");
         if (!gameRenderer.orbitInFrame(game)) throw std::runtime_error("boss or ship outside front view");
-        const auto startDrag=clientPoint(300,390), endDrag=clientPoint(690,280);
-        OnLButtonDown(MK_LBUTTON,startDrag); OnMouseMove(MK_LBUTTON,endDrag); OnLButtonUp(0,endDrag);
-        const auto rotation=ReadGameInput();
-        if (rotation.orbitDragX<.6f || ReadGameInput().orbitDragX!=0)
-            throw std::runtime_error("orbital drag lost or counted twice");
-        game.update(rotation);
+        dragOrbit(1.35f,.28f);
         capture("42-jefe-lateral");
         if (!gameRenderer.orbitInFrame(game) || game.bossWave.phase!=BossWavePhase::Warning)
             throw std::runtime_error("boss warning not centered after the orbit drag");

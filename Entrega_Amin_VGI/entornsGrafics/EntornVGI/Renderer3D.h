@@ -9,6 +9,7 @@ public:
     void initialize();
     void release();
     void draw(const Game3D&,int width,int height);
+    Vec2 projectToHud(const Game3D&, FlightVector point);
     bool modern() const { return program!=0; }
     bool verifyGpu(std::ostream&) const;
     bool verifyFraming(const Game3D&,std::ostream&);

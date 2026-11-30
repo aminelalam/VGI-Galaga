@@ -2,6 +2,7 @@
 #include "EntornVGIDoc.h"
 #include "EntornVGIView.h"
 #include "DemoMenuLayout.h"
+#include "GameCamera3D.h"
 
 namespace {
 std::uint32_t nextRunSeed() {
@@ -12,7 +13,11 @@ std::uint32_t nextRunSeed() {
 }
 
 void CEntornVGIView::ClearGameInput() {
+    if (pointerInside) ::SetCursor(::LoadCursor(nullptr,IDC_ARROW));
+    pointerInside = pointerFiring = pendingClick = false;
+    game.pointerAim = {};
     EndOrbitDrag();
+    if (GetCapture() == this && draggingVolume < 0) ReleaseCapture();
     orbitPending = CPoint(0, 0);
     gameKeys.fill(false);
     gameAccumulator = 0;
@@ -169,23 +174,76 @@ void CEntornVGIView::EndVolumeDrag() {
 void CEntornVGIView::EndOrbitDrag() {
     if (!orbitDragging) return;
     orbitDragging = false;
-    if (GetCapture() == this) ReleaseCapture();
+    if (!pointerFiring && GetCapture() == this) ReleaseCapture();
+}
+
+galaga::AimRay CEntornVGIView::AimAtClientPoint(CPoint point) {
+    if (!demoMode || game.phase != galaga::Phase::Playing || game.stage == galaga::Stage::Evasion) return {};
+    CRect client;
+    GetClientRect(&client);
+    const auto v = galaga::ui::fitViewport(client.Width(),client.Height());
+    const int top = client.Height()-v.bottom-v.height;
+    if (v.width <= 0 || v.height <= 0 || point.x < v.left || point.x >= v.left+v.width ||
+        point.y < top || point.y >= top+v.height) return {};
+    return galaga::camera3d::pointerRay(game,{(point.x-v.left)*1280.f/v.width,
+        (point.y-top)*720.f/v.height});
+}
+
+void CEntornVGIView::RefreshPointerAim() {
+    game.pointerAim = pointerInside ? AimAtClientPoint(aimPointer) : galaga::AimRay{};
+}
+
+void CEntornVGIView::BeginOrbitDrag(CPoint point) {
+    if (!game.usesOrbit() || !AimAtClientPoint(point).active) return;
+    orbitDragging = true;
+    orbitPointer = aimPointer = point;
+    pointerInside = pointerFiring;
+    if (!pointerInside) ::SetCursor(::LoadCursor(nullptr,IDC_ARROW));
+    RefreshPointerAim();
+    if (::GetCapture() != m_hWnd) SetCapture();
+}
+
+void CEntornVGIView::OnMouseLeave() {
+    pointerInside = false;
+    game.pointerAim = {};
+    CView::OnMouseLeave();
+}
+
+void CEntornVGIView::OnCaptureChanged(CWnd* next) {
+    // Los dos botones comparten la captura. Solo la pérdida real cancela el gesto.
+    if (next && next->GetSafeHwnd() == m_hWnd) {
+        CView::OnCaptureChanged(next);
+        return;
+    }
+    if (pointerFiring || orbitDragging) {
+        pointerInside = pendingClick = false;
+        game.pointerAim = {};
+    }
+    pointerFiring = false;
+    orbitDragging = false;
+    draggingVolume = -1;
+    CView::OnCaptureChanged(next);
 }
 
 bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
     using namespace galaga;
-    if (game.phase == Phase::Playing && game.usesOrbit()) {
-        if (activate) {
-            orbitDragging = true;
-            orbitPointer = point;
-            SetCapture();
-        } else if (orbitDragging && GetCapture() == this) {
+    if (game.phase == Phase::Playing) {
+        if (orbitDragging && !activate) {
             orbitPending += point - orbitPointer;
             orbitPointer = point;
-        } else {
-            EndOrbitDrag();
+            if (!pointerFiring) return false;
         }
-        return true;
+        aimPointer = point;
+        pointerInside = true;
+        TRACKMOUSEEVENT tracking{sizeof(TRACKMOUSEEVENT),TME_LEAVE,m_hWnd,0};
+        ::TrackMouseEvent(&tracking);
+        RefreshPointerAim();
+        if (activate && game.pointerAim.active) {
+            clickPointer = point;
+            pointerFiring = pendingClick = true;
+            if (::GetCapture() != m_hWnd) SetCapture();
+        }
+        return game.pointerAim.active;
     }
     CRect client;
     GetClientRect(&client);
@@ -288,16 +346,22 @@ bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
     }
 }
 galaga::Input CEntornVGIView::ReadGameInput() {
-    const bool block = game.formationOrbit();
-    galaga::Input input{gameKeys['A'] || (!block && gameKeys[VK_LEFT]), gameKeys['D'] || (!block && gameKeys[VK_RIGHT]),
-        gameKeys[VK_SPACE], gameKeys['W'] || (!block && gameKeys[VK_UP]), gameKeys['S'] || (!block && gameKeys[VK_DOWN]),
+    RefreshPointerAim();
+    const bool orbitControls = game.usesOrbit();
+    // Un clic breve conserva el píxel donde se pulsó aunque el puntero se
+    // mueva o salga de la ventana antes del siguiente paso fijo.
+    if (pendingClick) game.pointerAim = AimAtClientPoint(clickPointer);
+    const bool fire = gameKeys[VK_SPACE] || (game.pointerAim.active && (pointerFiring || pendingClick));
+    pendingClick = false;
+    galaga::Input input{gameKeys['A'] || (!orbitControls && gameKeys[VK_LEFT]), gameKeys['D'] || (!orbitControls && gameKeys[VK_RIGHT]),
+        fire, gameKeys['W'] || (!orbitControls && gameKeys[VK_UP]), gameKeys['S'] || (!orbitControls && gameKeys[VK_DOWN]),
         gameKeys['Q'], gameKeys['R'], gameKeys['F']};
     if (orbitPending.x || orbitPending.y) {
         CRect client;
         GetClientRect(&client);
         const float sensitivity = 3.14159265f / std::max(1, int(client.Height()));
         CPoint motion = orbitPending;
-        if (block) {
+        if (orbitControls) {
             // Un evento de ratón puede acumular casi media vuelta. Se reparte
             // en pasos cortos para que el barrido del casco siga el arco.
             const int pixels = std::max(1, int(.12f / sensitivity));
@@ -308,9 +372,8 @@ galaga::Input CEntornVGIView::ReadGameInput() {
         input.orbitDragY = -motion.y * sensitivity;
         orbitPending -= motion;
     }
-    if (block) {
-        // Cada lectura corresponde a un paso fijo. Flechas y ratón rodean
-        // el bloque; WASD desplaza físicamente la nave para apuntar a una celda.
+    if (orbitControls) {
+        // Las flechas giran tanto alrededor del bloque como alrededor del jefe.
         constexpr float turn = 1.25f * galaga::Game3D::Step;
         input.orbitDragX += (int(gameKeys[VK_RIGHT])-int(gameKeys[VK_LEFT])) * turn;
         input.orbitDragY += (int(gameKeys[VK_UP])-int(gameKeys[VK_DOWN])) * turn;

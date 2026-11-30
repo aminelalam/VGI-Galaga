@@ -1,4 +1,5 @@
 #include "../EntornVGI/VerificationPilot.h"
+#include "../EntornVGI/GameCamera3D.h"
 #include "EnemyFlightChecks.h"
 #include "EnemyAimChecks.h"
 #include <algorithm>
@@ -72,6 +73,7 @@ void checkEvasion(Game3D game) {
 }
 }
 
+#include "PointerAimChecks.h"
 #include "MeteorChecks.h"
 #include "OrbitChecks.h"
 #include "BossAttackChecks.h"
@@ -344,7 +346,7 @@ void checkRoguelike() {
         const int expected = sector % 4;
         bounded &= difficulty.level == sector + 1 &&
             difficulty.stage == (expected == 2 ? Stage::Evasion : expected == 3 ? Stage::Boss : Stage::Combat);
-        bounded &= difficulty.enemies.size() <= 25 && difficulty.bossMaxHealth <= 360;
+        bounded &= difficulty.enemies.size() <= 36 && difficulty.bossMaxHealth <= 360;
         for (const auto& enemy : difficulty.enemies)
             bounded &= std::abs(enemy.slot.x) <= Game3D::PlayerLimitX && enemy.slotZ >= Game3D::PlayerMinZ && enemy.slotZ <= Game3D::PlayerMaxZ;
         clearSector(difficulty);
@@ -359,9 +361,9 @@ void checkRoguelike() {
     hard.selectDifficulty(Difficulty::Hard);
     normal.startRun(318);
     hard.startRun(318);
-    check(normal.threatCycle() == 1 && normal.remaining() == 16 &&
-          hard.threatCycle() == 2 && hard.remaining() == 25 && hard.level == 1,
-          "normal opens with a 4 by 4 battalion and hard opens with a 5 by 5 battalion");
+    check(normal.threatCycle() == 1 && normal.remaining() == 36 &&
+          hard.threatCycle() == 2 && hard.remaining() == 44 && hard.level == 1,
+          "normal and hard start at their own threat level and hard adds eight ships to the opening prism");
     hard.selectDifficulty(Difficulty::Normal);
     hard.pause();
     hard.selectDifficulty(Difficulty::Normal);
@@ -393,15 +395,15 @@ void checkRoguelike() {
           "first boss has 36 hull on normal and 54 on hard");
     clearSector(hard);
     hard.skipUpgrade();
-    check(hard.level == 5 && hard.threatCycle() == 3 && hard.remaining() == 25,
+    check(hard.level == 5 && hard.threatCycle() == 3 && hard.remaining() == 36,
           "completing the hard boss raises pressure again and starts a new formation");
     hard.startRun(850);
-    check(hard.level == 1 && hard.threatCycle() == 2 && hard.remaining() == 25,
+    check(hard.level == 1 && hard.threatCycle() == 2 && hard.remaining() == 44,
           "retry keeps the chosen difficulty and resets sector progression");
     hard.returnToMenu();
     hard.selectDifficulty(Difficulty::Normal);
     hard.startRun(850);
-    check(hard.threatCycle() == 1 && hard.remaining() == 16,
+    check(hard.threatCycle() == 1 && hard.remaining() == 36,
           "changing back to normal at the menu restores the original opening wave");
 
     for (const Difficulty mode : {Difficulty::Normal, Difficulty::Hard}) {
@@ -435,11 +437,13 @@ void checkRoguelike() {
 
 int main() {
     try {
+        checkPointerAim();
         checkEnemyAim(check);
         runEnemyFlightChecks(check);
         checkMeteorWalls();
         checkBlockOrbit();
         checkBossOrbit();
+        checkFlightDynamics();
         checkBossAttacks();
         Game3D game;
         game.reset();

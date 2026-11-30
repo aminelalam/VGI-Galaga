@@ -56,7 +56,13 @@ public:
     void SetGameVolume(int row, int level);
     int draggingVolume = -1;
     bool orbitDragging = false;
-    CPoint orbitPointer{};
+    CPoint orbitPointer{}, aimPointer{}, clickPointer{};
+    galaga::AimRay AimAtClientPoint(CPoint point);
+    bool pointerInside = false, pointerFiring = false, pendingClick = false;
+    void RefreshPointerAim();
+    void BeginOrbitDrag(CPoint point);
+    afx_msg void OnMouseLeave();
+    afx_msg void OnCaptureChanged(CWnd* next);
     CPoint orbitPending{};
     void EndOrbitDrag();
     galaga::Input ReadGameInput();

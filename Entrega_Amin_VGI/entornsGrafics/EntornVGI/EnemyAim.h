@@ -2,23 +2,33 @@
 #include "Game3D.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/quaternion.hpp>
 
 namespace galaga::enemyAim {
 
 inline void turnHull(Enemy& enemy, float dt, FlightVector direction) {
-    // En un cambio de tramo el casco necesita tiempo para seguir la tangente.
-    // La guiñada gira en XY y el cabeceo mide la elevación sobre ese plano.
-    const float yaw = std::atan2(enemy.forward.x, -enemy.forward.y);
-    const float pitch = std::asin(std::clamp(enemy.forward.z, -1.f, 1.f));
-    const float horizontal = std::hypot(direction.x, direction.y);
-    if (std::hypot(horizontal, direction.z) < .05f) return;
-    const float targetYaw = horizontal > .001f ? std::atan2(direction.x, -direction.y) : yaw;
-    const float targetPitch = std::atan2(direction.z, horizontal);
-    constexpr float turnSpeed = 4.f; // Radianes por segundo para cada eje.
-    const float limit = turnSpeed * dt;
-    const float newYaw = yaw + std::clamp(std::remainder(targetYaw - yaw, 6.2831853f), -limit, limit);
-    const float newPitch = pitch + std::clamp(targetPitch - pitch, -limit, limit);
-    enemy.forward = {std::sin(newYaw) * std::cos(newPitch), -std::cos(newYaw) * std::cos(newPitch), std::sin(newPitch)};
+    const glm::vec3 target(direction.x, direction.y, direction.z);
+    if (glm::length(target) < .05f) return;
+    const glm::vec3 forward(enemy.forward.x, enemy.forward.y, enemy.forward.z);
+    const glm::vec3 up(enemy.hullUp.x, enemy.hullUp.y, enemy.hullUp.z);
+    const glm::vec3 desired = glm::normalize(target);
+    glm::vec3 axis = glm::cross(forward, desired);
+    const float sine = glm::length(axis);
+    const float cosine = glm::clamp(glm::dot(forward, desired), -1.f, 1.f);
+    if (sine < 1.e-6f && cosine > 0.f) return;
+
+    // Giramos también el techo de la nave. Así puede pasar por el polo
+    // e invertir las alas sin que el dibujo salte para recuperar una vertical.
+    // Si el blanco está exactamente detrás, el techo actual define el viraje.
+    axis = sine > 1.e-6f ? axis / sine : up;
+    constexpr float turnRate = 4.f; // Radianes por segundo.
+    const float angle = std::min(std::atan2(sine, cosine), turnRate * dt);
+    const auto rotation = glm::angleAxis(angle, axis);
+    const auto nose = glm::normalize(rotation * forward);
+    const auto right = glm::normalize(glm::cross(rotation * up, nose));
+    const auto roof = glm::cross(nose, right);
+    enemy.forward = {nose.x, nose.y, nose.z};
+    enemy.hullUp = {roof.x, roof.y, roof.z};
 }
 
 inline FlightVector muzzle(const Enemy& enemy) {

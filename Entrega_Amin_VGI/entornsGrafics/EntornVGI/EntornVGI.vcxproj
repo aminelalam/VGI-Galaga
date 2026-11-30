@@ -90,7 +90,7 @@
     <ClInclude Include="EnemyFlight.h"/>
     <ClInclude Include="EnemyAim.h"/>
     <ClCompile Include="Renderer2D.cpp"/><ClCompile Include="Renderer3D.cpp"/><ClCompile Include="Mesh3D.cpp"/><ClCompile Include="GameView3D.cpp"/><ClCompile Include="DemoVerification.cpp"/>
-    <ClInclude Include="Game3D.h"/><ClInclude Include="Renderer2D.h"/><ClInclude Include="Renderer3D.h"/><ClInclude Include="Mesh3D.h"/>
+    <ClInclude Include="Game3D.h"/><ClInclude Include="GameCamera3D.h"/><ClInclude Include="Renderer2D.h"/><ClInclude Include="Renderer3D.h"/><ClInclude Include="Mesh3D.h"/>
     <ClInclude Include="ParticleRenderer.h"/><ClInclude Include="RogueProfileStorage.h"/>
   </ItemGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">

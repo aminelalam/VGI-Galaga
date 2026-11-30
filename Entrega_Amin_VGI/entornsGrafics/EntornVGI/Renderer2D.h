@@ -5,12 +5,13 @@
 #include <string>
 #include <vector>
 namespace galaga {
+namespace camera3d { struct Frame; }
 // Screen-space HUD; all ships and projectiles are solid meshes in Renderer3D.
 class Renderer2D {
 public:
     void initialize();
     void release();
-    void background(const Game3D&,int width,int height);
+    void background(const Game3D&,int width,int height,const camera3d::Frame* orbitCamera=nullptr);
     void overlay(const Game3D&,int width,int height,Vec2 sight,bool aligned);
     bool hasVertexArray() const;
     unsigned int drawCount() const { return frameBatches; }
@@ -21,6 +22,7 @@ private:
     struct Batch {unsigned int texture;int first,count;};
     unsigned int program=0,vao=0,vbo=0,white=0,font=0;
     unsigned int nebula=0;
+    int environmentLocation=-1, rayBasisLocation=-1;
     unsigned int titleTexture=0;
     float nebulaAspect=1.f;
     float titleAspect=1.f;

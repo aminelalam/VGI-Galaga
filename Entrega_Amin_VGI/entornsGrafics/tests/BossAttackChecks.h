@@ -18,14 +18,14 @@ void checkBossAttacks() {
             auto game = enterBossArena(Difficulty::Normal);
             Input place;
             place.orbitDragX = longitude;
+            game.update(place);
+            place.orbitDragX = 0;
             place.orbitDragY = latitude;
             game.update(place);
             while (game.bossWave.phase != BossWavePhase::Rest) game.update({});
             if (latitude == 0) beltHitAllAngles &= game.bossWave.touched && game.health == 78.f;
             else polesSafe &= !game.bossWave.touched && game.health == 100.f;
-            Input sideways;
-            sideways.right = true;
-            while (game.bossWave.pattern != BossWavePattern::PolarCaps) game.update(sideways);
+            while (game.bossWave.pattern != BossWavePattern::PolarCaps) game.update({});
             while (game.bossWave.phase != BossWavePhase::Rest) game.update({});
             if (latitude == 0) equatorSafe &= !game.bossWave.touched;
             else polarHit &= game.bossWave.touched;

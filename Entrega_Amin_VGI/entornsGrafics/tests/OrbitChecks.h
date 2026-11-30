@@ -5,8 +5,7 @@ void checkBlockOrbit() {
     for (float yaw : {0.f, 1.5707963f, 3.1415926f, -1.5707963f}) {
         Game3D game;
         game.startRun(1);
-        // Para comparar las cuatro caras situamos las dieciséis naves en sus
-        // puestos antes del primer aviso. El piloto usa los controles normales.
+        // Colocamos la formación en sus puestos antes del primer aviso.
         for (auto& e : game.enemies) {
             e.timer = 0;
             e.phase = EnemyPhase::Formation;
@@ -21,25 +20,29 @@ void checkBlockOrbit() {
         auto inSight = [&](const Enemy& e) {
             return axes.toLocal(e.pos.x-game.player.x,e.pos.y-game.player.y,e.z-game.playerZ);
         };
-        const auto offset = inSight(game.enemies[5]); // Una celda interior.
+        const auto& interior = game.enemies[game.formationSide+1];
+        const auto offset = inSight(interior);
         std::vector<int> ray;
-        for (int i=0; i<16; ++i) {
+        for (int i=0; i<static_cast<int>(game.enemies.size()); ++i) {
             const auto e = inSight(game.enemies[i]);
             if (std::abs(e.x-offset.x)<.01f && std::abs(e.z-offset.z)<.01f) ray.push_back(i);
         }
-        check(ray.size()==4, "a sightline through the square crosses four separate depth cells");
+        check(ray.size()==static_cast<std::size_t>(game.formationSide), "a sightline through the square crosses every depth cell");
         std::sort(ray.begin(),ray.end(),[&](int a,int b){
             return inSight(game.enemies[a]).y < inSight(game.enemies[b]).y;
         });
-        for (int tick=0; tick<60; ++tick) {
-            const auto gap = inSight(game.enemies[5]);
-            if (std::hypot(gap.x,gap.z)<.10f) break;
+        for (int tick=0; tick<90; ++tick) {
+            auto gap = inSight(interior);
+            if (std::hypot(gap.x,gap.z)<.10f && std::hypot(game.flightVelocity.x,game.flightVelocity.z)<.05f) break;
+            const auto stoppingDistance = [](float speed) { return speed * std::abs(speed) / (2.f * 36.f); };
+            gap.x -= stoppingDistance(game.flightVelocity.x);
+            gap.z -= stoppingDistance(game.flightVelocity.z);
             Input strafe;
             strafe.left = gap.x<-.06f; strafe.right = gap.x>.06f;
             strafe.up = gap.z>.06f; strafe.down = gap.z<-.06f;
             game.update(strafe);
         }
-        const auto aligned = inSight(game.enemies[5]);
+        const auto aligned = inSight(interior);
         canAim &= std::hypot(aligned.x,aligned.z)<.12f && game.aimTarget(0.f)==&game.enemies[ray.front()];
         // Disparos sueltos permiten atribuir el impacto al casco que estaba
         // delante en ese instante, aunque la parte blindada requiera dos tiros.
@@ -51,7 +54,8 @@ void checkBlockOrbit() {
         outsideFirst &= !game.enemies[ray[0]].alive && game.aimTarget(0.f)==&game.enemies[ray[1]];
         game.update({false,false,true});
         ticks(game,55);
-        insideNext &= game.enemies[ray[1]].hp<game.enemies[ray[1]].maxHp && game.remaining()>=14;
+        insideNext &= game.enemies[ray[1]].hp<game.enemies[ray[1]].maxHp &&
+                      game.remaining()>=static_cast<int>(game.enemies.size())-2;
         game.pause();
         const auto before = game.formationOffset;
         const float beforeYaw = game.orbit.azimuth;
@@ -132,4 +136,69 @@ void checkBossOrbit() {
     closer.orbitDragX = .5f;
     orbitGame.update(closer);
     check(orbitGame.orbit.azimuth==yaw && orbitGame.orbit.radius==BossOrbit::MaxRadius,"pause freezes the orbit");
+}
+
+void checkFlightDynamics() {
+    constexpr float pi = 3.14159265f;
+    auto dot = [](FlightVector a, FlightVector b) { return a.x*b.x + a.y*b.y + a.z*b.z; };
+    bool continuous = true, inverted = true, closed = true, physicalLatitude = true;
+    for (bool boss : {false,true}) {
+        for (float sign : {-1.f,1.f}) {
+            Game3D game;
+            game.startRun(12);
+            if (boss) {
+                game.level = 3;
+                game.phase = Phase::Upgrade;
+                game.skipUpgrade();
+            }
+            Input drag;
+            drag.orbitDragY = -game.orbit.elevation;
+            game.update(drag);
+            const auto initial = game.orbit.axes();
+            drag.orbitDragY = sign*pi/90.f;
+            for (int i = 1; i <= 180; ++i) {
+                const auto before = game.orbit.axes();
+                game.update(drag);
+                const auto after = game.orbit.axes();
+                continuous &= dot(before.up,after.up) > .999f && dot(before.right,after.right) > .999f;
+                if (i == 90) inverted &= after.up.z < -.999f && std::abs(game.orbit.elevation) < .001f;
+                const float relativeZ = game.playerZ - (boss ? game.enemies.front().z : Game3D::FormationCenter.z);
+                physicalLatitude &= std::abs(std::sin(game.orbit.elevation)-relativeZ/game.orbit.radius)<.0001f;
+                if (i==45) {
+                    auto atPole = game.orbit;
+                    atPole.turn(.1f, 0.f);
+                    const auto local = before.toLocal(-atPole.axes().forward.x, -atPole.axes().forward.y, -atPole.axes().forward.z);
+                    continuous &= local.x > .09f && dot(atPole.axes().up,after.up) > .999f;
+                }
+            }
+            closed &= dot(initial.forward,game.orbit.axes().forward) > .99999f &&
+                      dot(initial.up,game.orbit.axes().up) > .99999f;
+        }
+    }
+    check(continuous && inverted && closed, "both orbital arenas traverse both poles and return from inverted flight with continuous pilot axes");
+    check(physicalLatitude, "boss pulse latitude matches the ship's physical height throughout a full orbit");
+
+    bool coasts = true, brakes = true, stable = true;
+    for (int rate : {30,60,120}) {
+        Game3D game;
+        game.startRun(12);
+        Input right;
+        right.right = true;
+        for (int i=0;i<rate/2;++i) game.update(right,1.f/rate);
+        const float start = game.formationOffset.x;
+        auto reversed = game;
+        Input left;
+        left.left = true;
+        game.update({},1.f/rate);
+        reversed.update(left,1.f/rate);
+        coasts &= game.formationOffset.x > start && game.flightVelocity.x > 0 && game.flightVelocity.x < 6.f;
+        brakes &= reversed.flightVelocity.x > 0 && reversed.flightVelocity.x < game.flightVelocity.x;
+        for (int i=1;i<rate/2;++i) {
+            game.update({},1.f/rate);
+            reversed.update(left,1.f/rate);
+        }
+        stable &= std::abs(game.formationOffset.x-2.75f)<.001f && game.flightVelocity.x==0 &&
+                  reversed.flightVelocity.x < -5.99f && reversed.formationOffset.x < start;
+    }
+    check(coasts && brakes && stable, "thrust, coasting and counter-thrust preserve momentum and stopping distance at 30, 60 and 120 Hz");
 }

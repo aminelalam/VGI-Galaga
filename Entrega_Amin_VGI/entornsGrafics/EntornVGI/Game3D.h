@@ -42,12 +42,18 @@ struct PlayerProfile {
 enum class EnemyPhase { Entering, Formation, Warning, Diving, Returning };
 // Dos puntos auxiliares fijan las tangentes de entrada y salida de la ruta común.
 using AttackRoute = std::array<FlightVector, 8>;
-enum class FormationShape { Square, Chevron, Steps };
+enum class FormationShape { Square, Chevron, Steps, Prism, Pyramid };
 struct Input {
     bool left = false, right = false, fire = false;
     bool up = false, down = false, special = false;
     bool approach = false, retreat = false;
     float orbitDragX = 0, orbitDragY = 0; // Radianes acumulados desde el último paso.
+};
+struct AimRay {
+    FlightVector origin{}, direction{}; // World coordinates, unit direction.
+    bool active = false;
+    Vec2 hudPoint{};
+    bool followsScreen = false;
 };
 struct Enemy {
     int id = 0, type = 0;
@@ -56,10 +62,12 @@ struct Enemy {
     Vec2 pos, previous, slot, start;
     float timer = 0;
     int row = 0, column = 0, launchOrder = 0;
+    int layer = 0;
     float z = 0, previousZ = 0;
     float slotZ = 0, startZ = 0;
     float velocityX = 0, velocityY = 0, velocityZ = 0;
     FlightVector forward{0, -1, 0}; // Dirección del morro, en coordenadas del mundo.
+    FlightVector hullUp{0, 0, 1};   // El techo acompaña al morro incluso en vuelo invertido.
     float radius = EnemyHitRadius, hitFlash = 0;
     int hp = 1, maxHp = 1;
 };
@@ -125,10 +133,10 @@ public:
     BossOrbit orbit;
     BossWave bossWave;
     static constexpr float FormationMinRadius=15.f, FormationMaxRadius=30.f;
-    // En la flecha de 5×5 la celda más lejana queda a 8,6 del centro.
-    // Un margen de 9 permite apuntarle también desde una diagonal.
+    // El margen abarca las esquinas del volumen desde cualquier rumbo.
     static constexpr float FormationStrafeLimit=9.f;
     Vec2 formationOffset{}; // Desplazamiento horizontal y vertical en el plano de tiro.
+    FlightVector flightVelocity{}; // Derecha del piloto, radio hacia fuera y altura local.
     bool orbitalFight() const { return rogueMode && stage == Stage::Boss && !enemies.empty(); }
     bool formationOrbit() const { return rogueMode && stage == Stage::Combat && !enemies.empty(); }
     bool usesOrbit() const { return orbitalFight() || formationOrbit(); }
@@ -188,6 +196,8 @@ public:
     void pause();
     void update(const Input& input, float dt = Step);
     int remaining() const;
+    AimRay pointerAim;
+    const Enemy* pointerTarget(FlightVector& point) const;
     const Enemy* aimTarget(float tolerance = AimTolerance) const;
     const Obstacle* nextMeteorOpening() const;
     static float hitTime(Vec2 a0, Vec2 a1, Vec2 b0, Vec2 b1, float radius);

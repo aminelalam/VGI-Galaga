@@ -1,5 +1,7 @@
 ﻿#include "pch.h"
 #include "Renderer2D.h"
+#include "GameCamera3D.h"
+#include <glm/gtc/type_ptr.hpp>
 #include "DemoMenuLayout.h"
 #include <gl/SOIL2.h>
 #include <algorithm>
@@ -79,11 +81,30 @@ void Renderer2D::initialize() {
 layout(location=0) in vec2 position;
 layout(location=1) in vec2 uv;
 layout(location=2) in vec4 color;
-out vec2 texCoord;out vec4 tint;
-void main(){gl_Position=vec4(position.x/640.0-1.0,1.0-position.y/360.0,0,1);texCoord=uv;tint=color;})";
+out vec2 texCoord;out vec4 tint;out vec3 skyRay;
+uniform mat3 rayBasis;
+void main(){
+    gl_Position=vec4(position.x/640.0-1.0,1.0-position.y/360.0,0,1);
+    texCoord=uv; tint=color;
+    skyRay=rayBasis*vec3(gl_Position.xy,-1);
+})";
     const char* fs=R"(#version 330 core
-in vec2 texCoord;in vec4 tint;out vec4 outColor;uniform sampler2D image;
-void main(){outColor=texture(image,texCoord)*tint;})";
+in vec2 texCoord;in vec4 tint;in vec3 skyRay;
+out vec4 outColor;uniform sampler2D image;uniform bool environment;
+vec2 skyUV(vec2 center,vec2 axes){
+    return center+.45*tanh(vec2(1.4,2.0)*axes);
+}
+void main(){
+    if (!environment) { outColor=texture(image,texCoord)*tint; return; }
+    vec3 d=normalize(skyRay);
+    vec3 weights=pow(abs(d),vec3(8));
+    weights/=weights.x+weights.y+weights.z;
+    // Tres proyecciones ortogonales se solapan en las diagonales de la esfera.
+    vec2 uvX=skyUV(vec2(.50,.46),vec2(-sign(d.x)*d.y,-d.z));
+    vec2 uvY=skyUV(vec2(.50,.52),vec2(sign(d.y)*d.x,-d.z));
+    vec2 uvZ=skyUV(vec2(.46,.50),vec2(d.x,sign(d.z)*d.y));
+    outColor=tint*(weights.x*texture(image,uvX)+weights.y*texture(image,uvY)+weights.z*texture(image,uvZ));
+})";
     auto compile=[](GLenum type,const char* source) {
         GLuint sh=glCreateShader(type);glShaderSource(sh,1,&source,nullptr);glCompileShader(sh);
         GLint ok=0;glGetShaderiv(sh,GL_COMPILE_STATUS,&ok);
@@ -94,6 +115,8 @@ void main(){outColor=texture(image,texCoord)*tint;})";
     glDeleteShader(v);glDeleteShader(f);
     GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);
     if(!ok)throw std::runtime_error("No se ha podido enlazar el shader HUD.");
+    environmentLocation=glGetUniformLocation(program,"environment");
+    rayBasisLocation=glGetUniformLocation(program,"rayBasis");
     glGenVertexArrays(1,&vao);glGenBuffers(1,&vbo);
     glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);
     glEnableVertexAttribArray(0);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
@@ -140,6 +163,7 @@ void Renderer2D::begin(int width,int height){
     glViewport(view.left, view.bottom, view.width, view.height);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(program);glUniform1i(glGetUniformLocation(program,"image"),0);glActiveTexture(GL_TEXTURE0);
+    glUniform1i(environmentLocation,GL_FALSE);
     glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);
 }
 bool Renderer2D::hasVertexArray() const {
@@ -334,12 +358,20 @@ void Renderer2D::equipmentSlots(const Game3D& g, float y, bool expanded) {
         }
     }
 }
-void Renderer2D::background(const Game3D& g,int width,int height){
+void Renderer2D::background(const Game3D& g,int width,int height,const camera3d::Frame* orbitCamera){
     frameBatches=0; // El fondo abre el fotograma y el HUD dibuja los últimos lotes.
     begin(width,height);glClearColor(.002f,.005f,.012f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     if (nebula) {
         const bool atBase = isBaseScreen(g.phase);
         const float light = atBase ? .85f : .68f;
+        if (orbitCamera) {
+            // El cielo está en el infinito: solo importan la rotación y la apertura.
+            glm::mat3 basis=glm::transpose(glm::mat3(orbitCamera->view));
+            basis[0]/=orbitCamera->projection[0][0];
+            basis[1]/=orbitCamera->projection[1][1];
+            glUniformMatrix3fv(rayBasisLocation,1,GL_FALSE,glm::value_ptr(basis));
+            glUniform1i(environmentLocation,GL_TRUE);
+        }
         // Recortamos la imagen al formato del corredor sin estirar sus estrellas.
         constexpr float aspect = 1280.f / 720;
         const float u = .5f * (1 - std::min(1.f, aspect / nebulaAspect));
@@ -541,7 +573,7 @@ void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,bool al
         button(ui::launch, "[ENTER]  DESPEGAR CON " + std::string(ships[g.selectedShip]), cyan, 16, true);
         button(ui::hangar, "[H]  HANGAR", whiteC, 12);
         button(ui::slots, "[T]  SORTEO DE PINTURAS", yellow, 12);
-        text(u8"WASD APUNTAR   FLECHAS O RATÓN RODEAR   ESPACIO DISPARAR   Q MISIL   P PAUSA", 640, 677, 9, muted, true);
+        text(u8"RATÓN APUNTAR   CLIC DISPARAR   BOTÓN DERECHO GIRAR   WASD VOLAR   P PAUSA", 640, 677, 9, muted, true);
     }else if(g.phase==Phase::Hangar){
         text("HANGAR",105,85,40,whiteC);
         text("ELIGE UNA PINTURA PARA CADA NAVE",107,145,11,muted);
@@ -656,7 +688,9 @@ void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,bool al
             text("HOSTILES  "+std::to_string(g.remaining()),640,107,10,muted,true);
             if (g.rogueMode) {
                 const std::string side = std::to_string(g.formationSide);
-                text(std::string(g.formationName()) + "  " + side + u8"×" + side,640,127,10,cyan,true);
+                const std::string detail = g.formationShape == FormationShape::Square ?
+                    side + u8"×" + side : "BASE " + side + u8"×" + side;
+                text(std::string(g.formationName()) + "  " + detail,640,127,10,cyan,true);
             }
         }
         if(g.rogueMode){
@@ -678,6 +712,13 @@ void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,bool al
             text("VIDAS  "+std::to_string(g.lives),30,662,13,cyan);
             text(u8"CAMPAÑA CLÁSICA",1020,662,10,muted);
         }
+        if (g.phase==Phase::Playing && g.stage!=Stage::Evasion && (g.pointerAim.active || g.formationOrbit())) {
+            const Color mark = aligned ? yellow : cyan;
+            line(sight.x-9,sight.y,sight.x-4,sight.y,1.5f,mark);
+            line(sight.x+4,sight.y,sight.x+9,sight.y,1.5f,mark);
+            line(sight.x,sight.y-9,sight.x,sight.y-4,1.5f,mark);
+            line(sight.x,sight.y+4,sight.x,sight.y+9,1.5f,mark);
+        }
         if (g.orbitalFight()) {
             text(u8"ÓRBITA   RADIO " + std::to_string(int(std::round(g.orbit.radius))),640,112,12,cyan,true);
             if (g.phase==Phase::Playing) {
@@ -685,16 +726,9 @@ void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,bool al
                 if (g.bossWave.phase==BossWavePhase::Rest && g.enemies.front().phase==EnemyPhase::Warning)
                     text("SALVA INMINENTE",640,144,13,yellow,true);
             }
-            text(u8"ARRASTRA O USA WASD PARA GIRAR   R ACERCAR   F ALEJAR   ESPACIO DISPARAR",30,601,9,whiteC);
+            text(u8"CLIC DISPARAR   ARRASTRE DERECHO O FLECHAS GIRAR   R / F DISTANCIA",30,601,9,whiteC);
         } else if(g.formationOrbit()) {
-            if (g.phase==Phase::Playing) {
-                const Color mark = aligned ? yellow : cyan;
-                line(sight.x-9,sight.y,sight.x-4,sight.y,1.5f,mark);
-                line(sight.x+4,sight.y,sight.x+9,sight.y,1.5f,mark);
-                line(sight.x,sight.y-9,sight.x,sight.y-4,1.5f,mark);
-                line(sight.x,sight.y+4,sight.x,sight.y+9,1.5f,mark);
-            }
-            text(u8"WASD APUNTAR   FLECHAS O ARRASTRAR PARA RODEAR   R / F DISTANCIA   ESPACIO DISPARAR",30,601,9,whiteC);
+            text(u8"CLIC DISPARAR   ARRASTRE DERECHO O FLECHAS GIRAR   WASD MOVER   R / F DISTANCIA",30,601,9,whiteC);
         } else {
             text(g.stage==Stage::Evasion ? "WASD / FLECHAS  ESQUIVAR   P PAUSA" :
                 "WASD VOLAR   ESPACIO DISPARAR   1-4 ARMAS   P PAUSA",30,601,8,muted);
@@ -716,8 +750,8 @@ void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,bool al
             quad(0,83,1280,637,{.001f,.004f,.012f,.78f});panel(280,170,720,380,g.phase==Phase::Defeat?red:cyan,true);
             text(g.phase==Phase::Paused?"EN PAUSA":g.phase==Phase::Victory?"SECTOR LIBERADO":u8"INCURSIÓN TERMINADA",640,208,28,g.phase==Phase::Defeat?red:whiteC,true);
             if(g.phase==Phase::Paused){
-                const char* controls = g.formationOrbit() ? u8"WASD APUNTAR   FLECHAS O RATÓN RODEAR   R / F DISTANCIA" :
-                    g.orbitalFight() ? u8"RATÓN / WASD  ORBITAR    R / F  DISTANCIA" : "WASD / FLECHAS  VOLAR";
+                const char* controls = g.usesOrbit() ? u8"CLIC DISPARAR   BOTÓN DERECHO O FLECHAS GIRAR   R / F DISTANCIA" :
+                    "WASD / FLECHAS  VOLAR";
                 text(controls,640,274,14,whiteC,true);
                 text(g.stage==Stage::Evasion?u8"BUSCA LOS HUECOS. LAS ARMAS ESTÁN EN ESPERA.":"ESPACIO DISPARAR   1-4 ARMAS   Q MISIL",640,314,11,muted,true);
                 button(ui::resume,"[P]  REANUDAR",cyan,17,true);

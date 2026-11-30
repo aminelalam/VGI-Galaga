@@ -1,4 +1,5 @@
 ﻿#include "Game3D.h"
+#include "GameCamera3D.h"
 #include "EnemyFlight.h"
 #include "EnemyAim.h"
 #include <algorithm>
@@ -179,6 +180,7 @@ void Game3D::startSector() {
     respawn = 0;
     player = previousPlayer = {0, -4};
     playerZ = previousPlayerZ = 0;
+    flightVelocity = {};
     sparks.clear();
     if (position == 2) startEvasion();
     else if (position == 3) startBoss();
@@ -340,7 +342,42 @@ void Game3D::advanceUi(float dt) {
     }
 }
 
+const Enemy* Game3D::pointerTarget(FlightVector& point) const {
+    const auto& origin = pointerAim.origin;
+    const auto& dir = pointerAim.direction;
+    const auto axes = shipAxes();
+    // En espacio libre apuntamos al plano transversal del sector o del jefe.
+    const FlightVector center = stage == Stage::Boss && !enemies.empty()
+        ? FlightVector{enemies.front().pos.x, enemies.front().pos.y, enemies.front().z} : FormationCenter;
+    const float forward = axes.toLocal(dir.x,dir.y,dir.z).y;
+    float distance = forward > .001f ? axes.toLocal(center.x-origin.x,center.y-origin.y,center.z-origin.z).y / forward : 32.f;
+    distance = std::max(1.f,distance);
+    const Enemy* nearest = nullptr;
+    float nearestTime = 1.f;
+    constexpr float range = 250.f;
+    for (const auto& enemy : enemies) {
+        if (!enemy.alive || enemy.timer < 0) continue;
+        // La selección usa el mismo volumen que la colisión, en su posición actual.
+        Enemy stationary = enemy;
+        stationary.previous = enemy.pos;
+        stationary.previousZ = enemy.z;
+        const float t = enemyHitTime({origin.x,origin.y}, {origin.x+range*dir.x,origin.y+range*dir.y},
+            origin.z,origin.z+range*dir.z,stationary,enemy.pos,enemy.z,0.f);
+        if (t >= 0 && t < nearestTime) {
+            nearestTime = t;
+            nearest = &enemy;
+            distance = t * range;
+        }
+    }
+    point = {origin.x + distance*dir.x, origin.y + distance*dir.y, origin.z + distance*dir.z};
+    return nearest;
+}
+
 const Enemy* Game3D::aimTarget(float tolerance) const {
+    if (pointerAim.active) {
+        FlightVector point;
+        return pointerTarget(point);
+    }
     if (orbitalFight()) return enemies.front().alive ? &enemies.front() : nullptr;
     const auto axes = shipAxes();
     const Enemy* target = nullptr;
@@ -409,6 +446,8 @@ const char* Game3D::formationName() const {
     switch (formationShape) {
     case FormationShape::Chevron: return "FLECHA";
     case FormationShape::Steps: return "ESCALERA";
+    case FormationShape::Prism: return "PRISMA";
+    case FormationShape::Pyramid: return u8"PIRÁMIDE";
     default: return "CUADRADO";
     }
 }
@@ -425,39 +464,53 @@ void Game3D::startWave() {
     enemyFireClock = 3.8f;
     diveClock = 5.f;
     const int cycle = difficultyCycle(*this);
-    formationSide = std::clamp(wave + 3 + (rogueMode ? cycle : 0), 4, 5);
-    // Barajamos tres figuras por bloque. Así se pueden descubrir todas en
-    // los tres primeros combates y repetir una partida con la misma semilla.
+    formationSide = rogueMode ? (profile.difficulty == Difficulty::Hard ? 6 : 5) : std::clamp(wave + 3, 4, 5);
+    // En cada bloque de cinco combates, las tres primeras figuras alternan
+    // el cuadrado y los dos volúmenes. La flecha y la escalera cierran el bloque.
     const int combatWave = rogueMode ? ((level - 1) / 4) * 2 + (level - 1) % 4 : wave - 1;
-    std::uint32_t layoutRng = runSeed ^ (0x9e3779b9u * (1u + combatWave / 3));
-    std::array<FormationShape, 3> shapes{FormationShape::Square, FormationShape::Chevron, FormationShape::Steps};
+    const int gamesPerBlock = rogueMode ? 5 : 3;
+    const int blockGame = combatWave % gamesPerBlock;
+    std::uint32_t layoutRng = runSeed ^ (0x9e3779b9u * (1u + combatWave / gamesPerBlock));
+    std::array<FormationShape, 3> shapes{FormationShape::Square,
+        rogueMode ? FormationShape::Prism : FormationShape::Chevron,
+        rogueMode ? FormationShape::Pyramid : FormationShape::Steps};
     for (int last = 2; last > 0; --last) {
         const auto pick = randomNext(layoutRng) % (last + 1);
         std::swap(shapes[last], shapes[pick]);
     }
-    formationShape = shapes[combatWave % 3];
-    for (int row = 0; row < formationSide; ++row) {
-        for (int column = 0; column < formationSide; ++column) {
-            Enemy enemy;
-            enemy.id = nextId++;
-            enemy.row = row;
-            enemy.column = column;
-            enemy.type = row == formationSide - 1 ? 1 : 0;
-            enemy.hp = enemy.maxHp = rogueMode ? 1 + std::min(cycle / 2, 7) +
-                (enemy.type == 1 ? 1 + std::min(cycle / 3, 4) : 0) : wave == 3 && enemy.type == 1 ? 2 : 1;
-            const auto slot = rogueMode ? flight::formationSlot(formationShape, row, column, formationSide) :
-                                          flight::classicFormationSlot(formationShape, row, column, formationSide);
-            enemy.slot = {slot.x, slot.y};
-            enemy.slotZ = slot.z;
-            const float side = column % 2 == 0 ? -1.f : 1.f;
-            enemy.start = {side * (11.f + row), 35.f + row * 4.f};
-            enemy.startZ = column % 2 == 0 ? 6.5f : -4.5f;
-            enemy.pos = enemy.previous = enemy.start;
-            enemy.z = enemy.previousZ = enemy.startZ;
-            enemy.timer = -(row * formationSide + column) * .075f;
-            enemies.push_back(enemy);
+    if (blockGame < 3) formationShape = shapes[blockGame];
+    else {
+        const bool chevronFirst = (randomNext(layoutRng) & 1u) != 0;
+        formationShape = (blockGame == 3) == chevronFirst ? FormationShape::Chevron : FormationShape::Steps;
+    }
+    const int layers = flight::hasLayers(formationShape) ? flight::VolumeLayers : 1;
+    for (int layer = 0; layer < layers; ++layer) {
+        for (int row = 0; row < formationSide; ++row) {
+            for (int column = 0; column < formationSide; ++column) {
+                if (!flight::occupiedFormationSlot(formationShape, row, column, formationSide, layer)) continue;
+                Enemy enemy;
+                enemy.id = nextId++;
+                enemy.row = row;
+                enemy.column = column;
+                enemy.layer = layer;
+                enemy.type = row == formationSide - 1 ? 1 : 0;
+                enemy.hp = enemy.maxHp = rogueMode ? 1 + std::min(cycle / 2, 7) +
+                    (enemy.type == 1 ? 1 + std::min(cycle / 3, 4) : 0) : wave == 3 && enemy.type == 1 ? 2 : 1;
+                const auto slot = rogueMode ? flight::formationSlot(formationShape, row, column, formationSide, layer) :
+                                              flight::classicFormationSlot(formationShape, row, column, formationSide);
+                enemy.slot = {slot.x, slot.y};
+                enemy.slotZ = slot.z;
+                const float side = column % 2 == 0 ? -1.f : 1.f;
+                enemy.start = {side * (11.f + row), 35.f + row * 4.f};
+                enemy.startZ = column % 2 == 0 ? 6.5f : -4.5f;
+                enemy.pos = enemy.previous = enemy.start;
+                enemy.z = enemy.previousZ = enemy.startZ;
+                enemies.push_back(enemy);
+            }
         }
     }
+    const float arrivalStagger = rogueMode ? 1.2f / (enemies.size() - 1) : .075f;
+    for (std::size_t i = 0; i < enemies.size(); ++i) enemies[i].timer = -static_cast<float>(i) * arrivalStagger;
     if (formationOrbit()) {
         orbit = BossOrbit{0.f, .4f, 22.f};
         formationOffset = {};
@@ -633,6 +686,8 @@ void Game3D::damage(float amount) {
 void Game3D::firePlayer(Weapon mode) {
     const auto axes = shipAxes();
     const int count = mode == Weapon::Double ? 2 : mode == Weapon::Triple ? 3 : 1;
+    FlightVector point{};
+    if (pointerAim.active) pointerTarget(point);
     for (int index = 0; index < count; ++index) {
         const float spread = index - (count - 1) * .5f;
         Bullet shot;
@@ -646,14 +701,25 @@ void Game3D::firePlayer(Weapon mode) {
         if (rogueMode) shot.damage += modulePower(ModuleType::Damage);
         const float lateral = mode == Weapon::Triple ? spread * 2.8f : 0.f;
         const float speed = mode == Weapon::Missile ? 23.f : PlayerShotSpeed;
-        const auto velocity = axes.toWorld(lateral, std::sqrt(speed*speed - lateral*lateral), 0);
+        auto velocity = axes.toWorld(lateral, std::sqrt(speed*speed - lateral*lateral), 0);
+        if (pointerAim.active) {
+            const float dx = point.x-shot.pos.x, dy = point.y-shot.pos.y, dz = point.z-shot.z;
+            const float length = std::sqrt(dx*dx + dy*dy + dz*dz);
+            if (length > .001f) {
+                const float vx = speed*dx/length + lateral*axes.right.x;
+                const float vy = speed*dy/length + lateral*axes.right.y;
+                const float vz = speed*dz/length + lateral*axes.right.z;
+                const float scale = speed/std::sqrt(vx*vx + vy*vy + vz*vz);
+                velocity = {vx*scale,vy*scale,vz*scale};
+            }
+        }
         shot.velocityX = velocity.x;
         shot.velocityY = velocity.y;
         shot.velocityZ = velocity.z;
         if (mode == Weapon::Missile) {
             shot.damage = 4 + (rogueMode ? modulePower(ModuleType::Damage) + 2 * modulePower(ModuleType::Missile) : 0);
             shot.radius = .24f;
-            if (const Enemy* target = aimTarget()) {
+            if (const Enemy* target = pointerAim.active ? nullptr : aimTarget()) {
                 const float dx = target->pos.x - shot.pos.x;
                 const float dy = target->pos.y - shot.pos.y;
                 const float dz = target->z - shot.z;
@@ -668,6 +734,35 @@ void Game3D::firePlayer(Weapon mode) {
     ++shots;
 }
 
+namespace {
+float integrateThruster(float& velocity, float target, float topSpeed, float dt) {
+    // Un eje tarda 0,25 s en llegar al máximo. Al invertir el mando se suma
+    // el empuje de los motores a la deceleración hasta perder la velocidad previa.
+    float travel = 0;
+    if (velocity * target < 0.f) {
+        const float brake = topSpeed * 10.f;
+        const float step = std::min(dt, std::abs(velocity) / brake);
+        const float next = std::copysign(std::max(0.f, std::abs(velocity) - brake * step), velocity);
+        travel = (velocity + next) * .5f * step;
+        velocity = next;
+        dt -= step;
+    }
+    const float acceleration = topSpeed * (target == 0.f ? 6.f : 4.f);
+    const float delta = target - velocity;
+    const float rampTime = std::abs(delta) / acceleration;
+    const float step = std::min(dt, rampTime);
+    const float next = dt >= rampTime ? target : velocity + std::copysign(acceleration * step, delta);
+    travel += (velocity + next) * .5f * step + next * (dt - step);
+    velocity = next;
+    return travel;
+}
+
+void moveWithin(float& position, float step, float& velocity, float low, float high) {
+    position = std::clamp(position + step, low, high);
+    if ((position == low && velocity < 0) || (position == high && velocity > 0)) velocity = 0;
+}
+}
+
 void Game3D::movePlayer(const Input& input, float dt) {
     previousPlayer = player;
     previousPlayerZ = playerZ;
@@ -678,6 +773,7 @@ void Game3D::movePlayer(const Input& input, float dt) {
         if (respawn == 0) {
             player = previousPlayer = {0, -4};
             playerZ = previousPlayerZ = 0;
+            flightVelocity = {};
         }
         return;
     }
@@ -690,26 +786,30 @@ void Game3D::movePlayer(const Input& input, float dt) {
         dz /= length;
     }
     const float flightSpeed = rogueMode ? std::min(9.5f, 6.f * (1.f + .08f * modulePower(ModuleType::Engine))) : 6.f;
+    const float right = rogueMode ? integrateThruster(flightVelocity.x, dx*flightSpeed, flightSpeed, dt) : dx*flightSpeed*dt;
+    const float rise = rogueMode ? integrateThruster(flightVelocity.z, dz*flightSpeed, flightSpeed, dt) : dz*flightSpeed*dt;
     if (usesOrbit()) {
         const bool block = formationOrbit();
         if (block) {
-            formationOffset.x = std::clamp(formationOffset.x + dx*flightSpeed*dt, -FormationStrafeLimit, FormationStrafeLimit);
-            formationOffset.y = std::clamp(formationOffset.y + dz*flightSpeed*dt, -FormationStrafeLimit, FormationStrafeLimit);
+            moveWithin(formationOffset.x, right, flightVelocity.x, -FormationStrafeLimit, FormationStrafeLimit);
+            moveWithin(formationOffset.y, rise, flightVelocity.z, -FormationStrafeLimit, FormationStrafeLimit);
             orbit.turn(input.orbitDragX, input.orbitDragY);
         } else {
-            const float angleStep = flightSpeed * dt / orbit.radius;
-            orbit.turn(input.orbitDragX + dx * angleStep / std::cos(orbit.elevation),
-                       input.orbitDragY + dz * angleStep);
+            orbit.turn(input.orbitDragX + right / orbit.radius, input.orbitDragY + rise / orbit.radius);
         }
-        const float radialStep = (int(input.retreat) - int(input.approach)) * flightSpeed * dt;
-        orbit.radius = std::clamp(orbit.radius + radialStep, block ? FormationMinRadius : BossOrbit::MinRadius,
-                                  block ? FormationMaxRadius : BossOrbit::MaxRadius);
+        const float radialTarget = (int(input.retreat) - int(input.approach)) * flightSpeed;
+        const float radialStep = integrateThruster(flightVelocity.y, radialTarget, flightSpeed, dt);
+        moveWithin(orbit.radius, radialStep, flightVelocity.y, block ? FormationMinRadius : BossOrbit::MinRadius,
+                   block ? FormationMaxRadius : BossOrbit::MaxRadius);
         placeOnOrbit();
     } else {
-        player.x = std::clamp(player.x + dx * flightSpeed * dt, -PlayerLimitX, PlayerLimitX);
-        playerZ = std::clamp(playerZ + dz * flightSpeed * dt, PlayerMinZ, PlayerMaxZ);
+        moveWithin(player.x, right, flightVelocity.x, -PlayerLimitX, PlayerLimitX);
+        moveWithin(playerZ, rise, flightVelocity.z, PlayerMinZ, PlayerMaxZ);
     }
     if (stage == Stage::Evasion) return;
+    // Ambas armas y la mira usan el puesto de cámara después del giro y del avance.
+    if (pointerAim.active && pointerAim.followsScreen)
+        pointerAim = camera3d::pointerRay(*this,pointerAim.hudPoint);
     const auto active = std::count_if(bullets.begin(), bullets.end(), [](const Bullet& bullet) { return bullet.alive && bullet.ally; });
     if (active >= 48) return;
     if (input.fire && fireClock == 0) {
@@ -749,6 +849,8 @@ bool Game3D::fireEnemy(const Enemy& enemy, float offsetX, float offsetZ) {
 
 void Game3D::moveEnemies(float dt) {
     const float speedScale = rogueMode ? 1.f + .07f * std::min(difficultyCycle(*this), 8) : 1.f;
+    const bool orbitalFormation = formationOrbit();
+    const float launchStagger = orbitalFormation ? flight::OrbitalLaunchStagger : flight::LaunchStagger;
     for (auto& enemy : enemies) {
         enemy.previous = enemy.pos;
         enemy.previousZ = enemy.z;
@@ -781,26 +883,26 @@ void Game3D::moveEnemies(float dt) {
             if (!orbitalFight()) enemy.phase = enemyFireClock < .65f ? EnemyPhase::Warning : EnemyPhase::Formation;
         } else if (enemy.phase == EnemyPhase::Formation || enemy.phase == EnemyPhase::Warning) {
             place(enemy, formation);
-            const float departureTime = flight::WarningSeconds + enemy.launchOrder * flight::LaunchStagger;
+            const float departureTime = flight::WarningSeconds + enemy.launchOrder * launchStagger;
             if (enemy.phase == EnemyPhase::Warning && enemy.timer >= departureTime) {
                 const float elapsed = enemy.timer - departureTime;
                 beginPath(enemy, EnemyPhase::Diving);
                 enemy.timer = elapsed;
-                place(enemy, flight::divePosition(attackRoute, formation, elapsed));
+                place(enemy, flight::divePosition(attackRoute, formation, elapsed, orbitalFormation));
             }
         } else if (enemy.phase == EnemyPhase::Diving) {
             if (enemy.timer < flight::DiveSeconds) {
-                place(enemy, flight::divePosition(attackRoute, start, enemy.timer));
+                place(enemy, flight::divePosition(attackRoute, start, enemy.timer, orbitalFormation));
             } else {
                 // El blanco es un nudo interior de la curva. Mantener el resto del
                 // paso conserva la separación entre naves incluso a distinta cadencia.
                 const float elapsed = enemy.timer - flight::DiveSeconds;
                 beginPath(enemy, EnemyPhase::Returning);
                 enemy.timer = elapsed;
-                place(enemy, flight::returnPosition(attackRoute, formation, elapsed));
+                place(enemy, flight::returnPosition(attackRoute, formation, elapsed, orbitalFormation));
             }
         } else if (enemy.phase == EnemyPhase::Returning) {
-            place(enemy, flight::returnPosition(attackRoute, formation, enemy.timer));
+            place(enemy, flight::returnPosition(attackRoute, formation, enemy.timer, orbitalFormation));
             if (enemy.timer >= flight::ReturnSeconds) beginPath(enemy, EnemyPhase::Formation);
         }
         enemy.velocityX = (enemy.pos.x - enemy.previous.x) / dt;
@@ -865,13 +967,27 @@ void Game3D::launchAttackLine() {
     const int group = attackWave % 3;
     const bool exitRight = group==1 || (group==0 && (attackWave/3)%2==1);
     const Point3 target{player.x,player.y,playerZ};
-    const Point3 viewpoint = formationOrbit() ? target : Point3{0,-4,0};
+    const bool orbital = formationOrbit();
+    const bool layered = orbital && flight::hasLayers(formationShape);
+    const Point3 viewpoint = orbital ? target : Point3{0,-4,0};
     const auto face = flight::attackFace(viewpoint,group);
     const auto across = face.right();
+    int layer = 0;
+    if (layered) {
+        std::array<bool, flight::VolumeLayers> occupied{};
+        for (const auto& enemy : enemies) {
+            if (enemy.alive && enemy.phase == EnemyPhase::Formation) occupied[enemy.layer] = true;
+        }
+        const int firstLayer = target.z >= FormationCenter.z ? flight::VolumeLayers - 1 : 0;
+        // Rotamos las capas y las caras con ciclos distintos para recorrer toda la figura.
+        layer = (firstLayer + attackWave + attackWave / 3) % flight::VolumeLayers;
+        for (int skipped = 0; skipped < flight::VolumeLayers && !occupied[layer]; ++skipped)
+            layer = (layer + 1) % flight::VolumeLayers;
+    }
     int edge = -formationSide;
     std::vector<Enemy*> line;
     for (auto& enemy : enemies) {
-        if (!enemy.alive || enemy.phase != EnemyPhase::Formation) continue;
+        if (!enemy.alive || enemy.phase != EnemyPhase::Formation || enemy.layer != layer) continue;
         const int index = face.index(enemy);
         if (index > edge) {
             edge = index;
@@ -886,8 +1002,8 @@ void Game3D::launchAttackLine() {
     });
     // El recorrido pertenece al grupo. Si cae la primera nave, las demás
     // siguen entrando y regresando por la misma curva con su propio reloj.
-    attackRoute = formationOrbit() ? flight::makeBlockRoute(target,formationSide,group,exitRight) :
-                                    flight::makeAttackRoute(exitRight ? 1.f : -1.f,target,group!=0);
+    attackRoute = orbital ? flight::makeBlockRoute(target,group,exitRight,layered,line.front()->slotZ) :
+                            flight::makeAttackRoute(exitRight ? 1.f : -1.f,target,group!=0);
     for (std::size_t index = 0; index < line.size(); ++index) {
         Enemy& enemy = *line[index];
         enemy.launchOrder = static_cast<int>(index);

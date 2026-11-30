@@ -14,7 +14,9 @@ En **Ajustes** puedes bajar la música y seguir oyendo los disparos, o activar e
 
 ![Las tres naves disponibles antes de despegar](01-final-menu.png)
 
-Antes de despegar puedes alternar entre Normal y Difícil. En el primer sector del modo difícil salen 25 naves y pueden disparar dos a la vez si ambas te tienen a tiro. El indicador de amenaza comienza en 2 y sube a 3 tras derrotar al primer jefe. [Ver el modo difícil en vuelo](35-modo-dificil.png)
+La pirámide más grande de la demo reúne 52 enemigos en tres alturas. [Ver la pirámide en Difícil](62-piramide-dificil.png)
+
+Antes de despegar puedes alternar entre Normal y Difícil. En Difícil empiezas con 36, 44 o 52 enemigos según la figura y pueden disparar dos por salva si tienen línea de tiro. El indicador de amenaza comienza en 2 y sube a 3 tras derrotar al primer jefe. [Ver el modo difícil en vuelo](35-modo-dificil.png)
 
 En el [hangar](04-hangar-original.png) puedes ver la nave elegida y cambiarle la pintura. El verificador abre las nueve pinturas para comparar el resultado. En la galería aparecen [Ion Cian](05-skin-1.png), [Amatista](05-skin-4.png), [Supernova](05-skin-8.png) y [la pintura equipada](11-hangar-equipped.png). Las [mallas de frente](32-original-geometry.png) y [en ángulo](33-original-geometry-side.png) muestran la forma de las naves con su geometría original.
 
@@ -34,9 +36,13 @@ Cada una de estas tres capturas parte de una nave con todas las ranuras ocupadas
 
 ![Puntuación, nave y equipo durante el combate](30-final-combat.png)
 
-El cuadrado tiene cuatro naves a lo ancho y cuatro en profundidad. En la vista oblicua se distinguen los cuatro puestos interiores. Al rodear el bloque, los blindados verdes que se veían al fondo quedan delante del jugador. Los colores permiten seguir la misma fila mientras cada nave gira en su puesto. [Vista oblicua](57-bloque-en-perspectiva.png) · [Frente](47-formacion-cuadrada.png) · [Flanco](54-bloque-lateral.png) · [Retaguardia](55-bloque-retaguardia.png)
+El cuadrado de Normal tiene cinco naves a lo ancho y cinco en profundidad. En la vista oblicua se distinguen los nueve puestos interiores. Al rodearlo, los blindados que estaban al fondo quedan delante del jugador. [Vista oblicua](57-bloque-en-perspectiva.png) · [Frente](47-formacion-cuadrada.png) · [Flanco](54-bloque-lateral.png) · [Retaguardia](55-bloque-retaguardia.png)
 
-Desde la retaguardia, a la altura de los enemigos, se superponen los cuatro cascos de cada columna. La chispa azul señala el blindado que recibe el primer tiro. Con otras semillas, los mismos dieciséis puestos forman una flecha o una escalera. [Impacto en la última fila](56-disparo-trasero.png) · [Flecha](44-formacion-cuna.png) · [Escalera](45-formacion-escalera.png)
+En el prisma se ven dos marcos cuadrados unidos por sus cuatro esquinas. En la pirámide, las naves de las alturas superiores se acercan al centro. La captura invertida muestra la misma pirámide tras cruzar un polo. [Prisma de 36 naves](60-prisma.png) · [Pirámide de 34 naves](61-piramide.png) · [Vuelo invertido](58-vuelo-invertido.png)
+
+La mira amarilla está sobre un blindado fuera del centro. La segunda imagen recoge el impacto de un clic izquierdo en ese mismo casco. [Antes del disparo](59-mira-raton.png) · [Impacto desde la retaguardia](56-disparo-trasero.png)
+
+Después de las tres primeras formaciones vuelven la flecha y la escalera. Aquí se muestran en los sectores 6 y 9 de una misma semilla. [Flecha](44-formacion-cuna.png) · [Escalera](45-formacion-escalera.png)
 
 | Mecánica | Qué observar en las dos capturas |
 | --- | --- |

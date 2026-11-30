@@ -92,9 +92,23 @@ inline Input pilot(const Game3D& game) {
             wave.dangerous(latitude, game.orbit.radius, Game3D::PlayerRadius + .2f)) {
             // En el cinturón se sale hacia el polo más cercano. Cuando atacan
             // los casquetes se regresa al ecuador. El azimut esquiva las salvas.
-            orbit.up = wave.pattern == BossWavePattern::EquatorialBelt ? latitude >= 0 : latitude < 0;
-            orbit.down = !orbit.up;
-        } else orbit.right = true;
+            const float north = (wave.pattern == BossWavePattern::EquatorialBelt) == (latitude >= 0) ? 1.f : -1.f;
+            const auto axes = game.shipAxes();
+            const float horizontal = axes.right.z * north, vertical = axes.up.z * north;
+            orbit.right = horizontal > .4f*std::abs(vertical);
+            orbit.left = -horizontal > .4f*std::abs(vertical);
+            orbit.up = vertical > .4f*std::abs(horizontal);
+            orbit.down = -vertical > .4f*std::abs(horizontal);
+            if (std::hypot(horizontal, vertical) < .001f) orbit.up = true;
+        } else if (wave.phase == BossWavePhase::Rest) {
+            const auto axes = game.shipAxes();
+            const float ca = std::cos(game.orbit.azimuth), sa = std::sin(game.orbit.azimuth);
+            const auto east = axes.toLocal(ca, sa, 0);
+            orbit.right = east.x > .4f*std::abs(east.z);
+            orbit.left = -east.x > .4f*std::abs(east.z);
+            orbit.up = east.z > .4f*std::abs(east.x);
+            orbit.down = -east.z > .4f*std::abs(east.x);
+        }
         return orbit;
     }
     Vec2 gap{};

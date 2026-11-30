@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Renderer3D.h"
+#include "GameCamera3D.h"
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/quaternion.hpp>
@@ -151,20 +152,10 @@ void Renderer3D::begin3D(){
     glUniform1i(skinPatternLocation,0);
 }
 void Renderer3D::camera(bool menu,float playerX,float playerZ,bool cockpit){
-    if(menu){eye={0,0,12};view=glm::lookAt(eye,glm::vec3(0),glm::vec3(0,1,0));projection=glm::ortho(-6.4f,6.4f,-3.6f,3.6f,.1f,40.f);}
-    else if(cockpit){
-        eye={playerX,-3.9f,playerZ+.25f};
-        view=glm::lookAt(eye,eye+glm::vec3(0,1,0),glm::vec3(0,0,1));
-        projection=glm::perspective(glm::radians(64.f),1280.f/720.f,.08f,250.f);
-    }
-    else{
-        // Chase camera in a flight-relative world: +Y forward, +Z altitude.
-        // Follow altitude fully so the ship stays visible at both control limits.
-        const float follow=playerX*.75f;
-        eye={follow,-12.5f,playerZ+2.3f};
-        view=glm::lookAt(eye,glm::vec3(follow,18,playerZ+.6f),glm::vec3(0,0,1));
-        projection=glm::perspective(glm::radians(42.f),1280.f/720.f,.1f,250.f);
-    }
+    const auto frame = camera3d::base(menu,playerX,playerZ,cockpit);
+    eye = frame.eye;
+    view = frame.view;
+    projection = frame.projection;
 }
 void Renderer3D::instance(const Mesh3D& mesh,const glm::mat4& model,glm::vec4 tint,float emission,int skin){
     // No vertex uploads here. The same VAO/VBO is reused by every instance.
@@ -186,40 +177,23 @@ void Renderer3D::instance(const Mesh3D& mesh,const glm::mat4& model,glm::vec4 ti
     glUniform1i(skinPatternLocation,skin);
     mesh.draw();++draws;
 }
+Vec2 Renderer3D::projectToHud(const Game3D& game, FlightVector point) {
+    return camera3d::projectToHud(camera3d::scene(game),point);
+}
+
 void Renderer3D::draw(const Game3D& g,int width,int height){
     if(width<=0||height<=0||!program)return;
     const int destination = beginSmoothFrame(width, height);
     const bool cockpit=g.stage==Stage::Evasion;
     const bool presentation = isBaseScreen(g.phase);
     const glm::vec3 accent=sectorColor(g);
-    hud.background(g,width,height);
-    camera(presentation,g.player.x,g.playerZ,cockpit);
-    glm::mat4 shipOrientation(1.f);
-    if (!presentation && g.usesOrbit()) {
-        const auto axes = g.orbit.axes();
-        const glm::vec3 right(axes.right.x, axes.right.y, axes.right.z);
-        const glm::vec3 forward(axes.forward.x, axes.forward.y, axes.forward.z);
-        const glm::vec3 up(axes.up.x, axes.up.y, axes.up.z);
-        shipOrientation = glm::mat4(glm::vec4(right,0), glm::vec4(forward,0), glm::vec4(up,0), glm::vec4(0,0,0,1));
-        const glm::vec3 pilot(g.player.x,g.player.y,g.playerZ);
-        if (g.formationOrbit()) {
-            const auto center = Game3D::FormationCenter;
-            // Seguir parte del desplazamiento mantiene la nave a la vista sin
-            // arrastrar el bloque hasta el borde al apuntar a una esquina.
-            const auto follow = .55f * g.formationOffset.x * right + .75f * g.formationOffset.y * up;
-            eye = pilot - 11.f*forward + 2.2f*up;
-            view = glm::lookAt(eye, glm::vec3(center.x,center.y,center.z) + follow, up);
-        } else {
-            const auto& boss = g.enemies.front();
-            eye = pilot - 7.f*forward + 2.3f*up;
-            view = glm::lookAt(eye, glm::vec3(boss.pos.x,boss.pos.y,boss.z), up);
-        }
-    }
-    if(g.rogueMode&&!presentation&&g.damageFlash>0) {
-        const float intensity=std::min(1.f,g.damageFlash/.35f);
-        view=glm::translate(glm::mat4(1),glm::vec3(std::sin(g.time*105.f)*.055f*intensity,
-            std::cos(g.time*87.f)*.035f*intensity,0))*view;
-    }
+    const auto frame = camera3d::scene(g);
+    const bool orbitalSky = g.usesOrbit() && (g.phase==Phase::Playing || g.phase==Phase::Paused);
+    hud.background(g,width,height,orbitalSky ? &frame : nullptr);
+    eye = frame.eye;
+    view = frame.view;
+    projection = frame.projection;
+    const auto& shipOrientation = frame.shipOrientation;
     begin3D();
     if (!presentation && g.orbitalFight() && g.bossWave.phase != BossWavePhase::Rest) {
         const auto& wave = g.bossWave;
@@ -295,12 +269,11 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
                     model *= glm::toMat4(glm::rotation(glm::vec3(0,-1,0), glm::normalize(velocity)));
                 else model = glm::rotate(model, glm::radians(18.f), glm::vec3(1,0,0));
             } else {
-                // Los OBJ miran a −Y. Tras estas dos rotaciones su morro apunta
-                // al mismo vector del mundo que usa la simulación para disparar.
-                const float yaw = std::atan2(e.forward.x, -e.forward.y);
-                const float pitch = -std::asin(std::clamp(e.forward.z, -1.f, 1.f));
-                model = glm::rotate(model, yaw, glm::vec3(0,0,1));
-                model = glm::rotate(model, pitch, glm::vec3(1,0,0));
+                // El morro del OBJ mira a −Y. Las columnas de la matriz llevan
+                // sus tres ejes al mundo, incluido el techo de un casco invertido.
+                const glm::vec3 nose(e.forward.x, e.forward.y, e.forward.z);
+                const glm::vec3 roof(e.hullUp.x, e.hullUp.y, e.hullUp.z);
+                model *= glm::mat4(glm::mat3(glm::cross(roof, nose), -nose, roof));
             }
             model=glm::rotate(model,std::clamp(e.velocityX*.025f,-.32f,.32f),glm::vec3(0,1,0));
             model=glm::scale(model,glm::vec3(e.type==2?Game3D::BossScale:Game3D::EnemyScale));
@@ -344,7 +317,11 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
     if(!wireframeMode)particles.draw(g,view,projection,accent,paintFor(g.currentSkin()).accent);
     Vec2 sight{};
     const Enemy* aligned = nullptr;
-    if (g.formationOrbit() && g.phase==Phase::Playing) {
+    if (g.pointerAim.active && g.phase == Phase::Playing && !cockpit) {
+        FlightVector point{};
+        aligned = g.pointerTarget(point);
+        sight = camera3d::projectToHud(frame,point);
+    } else if (g.formationOrbit() && g.phase==Phase::Playing) {
         const auto axes = g.shipAxes();
         aligned = g.aimTarget(0.f);
         // Proyectamos la línea real de fuego a la profundidad del blanco o,
