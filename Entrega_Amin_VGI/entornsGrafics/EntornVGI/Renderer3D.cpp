@@ -246,10 +246,19 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
         instance(models.scenery, glm::mat4(1), glm::vec4(sceneryTint, 1), .3f);
         for(const auto& e:g.enemies)if(e.alive&&e.timer>=0){
             auto model=transform({e.pos.x,e.pos.y,e.z});
-            const glm::vec3 velocity(e.velocityX,e.velocityY,e.velocityZ);
-            if(e.phase!=EnemyPhase::Formation&&e.phase!=EnemyPhase::Warning&&glm::length(velocity)>.05f)
-                model*=glm::toMat4(glm::rotation(glm::vec3(0,-1,0),glm::normalize(velocity)));
-            else model=glm::rotate(model,glm::radians(18.f),glm::vec3(1,0,0));
+            if (e.type == 2) {
+                const glm::vec3 velocity(e.velocityX, e.velocityY, e.velocityZ);
+                if (e.phase == EnemyPhase::Entering && glm::length(velocity) > .05f)
+                    model *= glm::toMat4(glm::rotation(glm::vec3(0,-1,0), glm::normalize(velocity)));
+                else model = glm::rotate(model, glm::radians(18.f), glm::vec3(1,0,0));
+            } else {
+                // Los OBJ miran a −Y. Tras estas dos rotaciones su morro apunta
+                // al mismo vector del mundo que usa la simulación para disparar.
+                const float yaw = std::atan2(e.forward.x, -e.forward.y);
+                const float pitch = -std::asin(std::clamp(e.forward.z, -1.f, 1.f));
+                model = glm::rotate(model, yaw, glm::vec3(0,0,1));
+                model = glm::rotate(model, pitch, glm::vec3(1,0,0));
+            }
             model=glm::rotate(model,std::clamp(e.velocityX*.025f,-.32f,.32f),glm::vec3(0,1,0));
             model=glm::scale(model,glm::vec3(e.type==2?Game3D::BossScale:Game3D::EnemyScale));
             const bool warning=e.phase==EnemyPhase::Warning;

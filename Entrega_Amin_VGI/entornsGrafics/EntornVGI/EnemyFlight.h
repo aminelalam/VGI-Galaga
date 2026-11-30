@@ -3,26 +3,28 @@
 #include <cmath>
 
 namespace galaga::flight {
-struct Point3 { float x, y, z; };
+using Point3 = FlightVector;
 
-inline Point3 formationSlot(FormationShape shape, int row, int column, int columns) {
-    const float middle = (columns - 1) * .5f;
-    const float x = (column - middle) * 2.5f;
+inline Point3 formationSlot(FormationShape shape, int row, int column, int side) {
+    const float middle = (side - 1) * .5f;
+    const float x = (column - middle) * 2.6f;
+    // Levantamos cada fila según su profundidad para que se vean las
+    // naves interiores desde la cámara de persecución. Las cinco filas
+    // caben en el recorrido vertical del jugador, incluso al balancearse.
+    const float rowFraction = static_cast<float>(row) / (side - 1);
+    const float depth = 14.f + 3.2f * row;
+    const float baseZ = -2.9f;
     switch (shape) {
     case FormationShape::Chevron: {
-        // La punta central vuela baja y cerca. Los dos extremos se elevan
-        // y se retrasan por igual, de modo que la V se lee desde la cámara.
-        const float wing = std::abs(column - middle) / std::max(.5f, middle);
-        return {x, 13.5f + 4.8f * row + 4.f * wing, -2.8f + 1.65f * row + 3.45f * wing};
+        const float wing = std::abs(column - middle) / middle;
+        return {x, depth + 4.2f * wing, baseZ + 4.7f * rowFraction + 2.5f * wing};
     }
     case FormationShape::Steps: {
-        // Cada pareja de columnas comparte peldaño. Dejamos margen vertical
-        // en el último para que pueda alcanzarlo una nave sin mejoras.
-        const float step = static_cast<float>(column / 2) / std::max(1, (columns - 1) / 2);
-        return {x, 14.5f + 4.5f * row + 4.2f * step, -2.7f + 1.7f * row + 3.3f * step};
+        const float step = static_cast<float>(column / 2) / ((side - 1) / 2);
+        return {x, depth + 3.4f * step, baseZ + 4.9f * rowFraction + 2.3f * step};
     }
     default:
-        return {x, 15.f + row * 5.f, -1.8f + row * 2.7f};
+        return {x, depth, baseZ + 7.2f * rowFraction};
     }
 }
 
@@ -48,32 +50,52 @@ inline Point3 catmullRom(Point3 p0, Point3 p1, Point3 p2, Point3 p3, float t) {
                        (-3*t3 + 4*t2 + t)*.5f, (t3 - t2)*.5f);
 }
 
-inline Point3 divePosition(const Enemy& enemy, float t) {
-    const Point3 start{enemy.start.x, enemy.start.y, enemy.startZ};
-    const bool weave = enemy.pattern == DivePattern::Weave;
-    const float side = enemy.pattern == DivePattern::RightArc ? 1.f : -1.f;
-    // La S cruza de lado antes del final; los otros dos trazados describen
-    // arcos simétricos. El blanco queda fijado al salir del aviso.
-    const Point3 first{start.x + side * (weave ? 6.f : 4.f), start.y - 3.f, start.z + (weave ? -1.f : 2.7f)};
-    const Point3 second{enemy.targetX - (weave ? side * 5.f : 0.f), enemy.targetY + 4.f, enemy.targetZ};
-    const Point3 end{std::clamp(enemy.targetX + side * 3.f, -10.f, 10.f), enemy.targetY - 3.f, enemy.targetZ - .7f};
-    return bezier(start, first, second, end, t);
+inline constexpr float WarningSeconds = .8f, LaunchStagger = .35f;
+inline constexpr float JoinSeconds = 1.55f, LegSeconds = .92f;
+inline constexpr float DiveSeconds = JoinSeconds + 2 * LegSeconds;
+inline constexpr float ReturnSeconds = 3 * LegSeconds + JoinSeconds;
+
+inline AttackRoute makeAttackRoute(float side, Point3 target, bool depthColumn = false) {
+    // Toda la fila apunta al lugar que ocupaba el jugador durante el aviso.
+    // La fila inferior vuelve por el flanco opuesto. Una columna lateral
+    // vuelve por su propio borde para no cruzar los puestos que siguen ocupados.
+    // El viraje gana altura si el blanco vuela bajo y la pierde si vuela alto.
+    // Así hay espacio para girar sin que el siguiente alcance a su compañero.
+    const float vertical = target.z > .7f ? -1.f : 1.f;
+    const float dockSide = depthColumn ? side : -side;
+    return {{
+        {side * 6.f, depthColumn ? 20.f : 17.f, 1.1f},  // Control anterior al punto de reunión.
+        depthColumn ? Point3{side * 11.f, 10.5f, -2.f} : Point3{side * 7.f, 9.5f, 4.25f},
+        {side * 6.2f + target.x * .25f, 4.f, .9f + target.z * .6f},
+        target,
+        {std::clamp(target.x - side * 5.f, -10.5f, 10.5f), target.y + .5f, target.z + vertical * 3.8f},
+        {-side * (depthColumn ? 6.5f : 8.5f), 4.f, target.z + vertical * 4.8f},
+        {dockSide * (depthColumn ? 11.f : 7.f), 9.5f, 3.f},
+        {dockSide * 4.f, depthColumn ? 20.f : 17.f, 3.5f}  // Control posterior a la separación.
+    }};
 }
 
-inline Point3 returnPosition(const Enemy& enemy, Point3 slot, float t) {
-    const float side = enemy.pattern == DivePattern::RightArc ? 1.f : -1.f;
-    const Point3 start{enemy.start.x, enemy.start.y, enemy.startZ};
-    const Point3 turn{start.x + side * 3.f, start.y - 1.f, start.z + 2.f};
-    const Point3 approach{slot.x + side * 3.5f, (start.y + slot.y) * .5f, slot.z + 2.f};
-    // Las columnas distan 2,5 unidades. Este punto queda a media columna
-    // y un poco por delante de la fila; el siguiente es el puesto exacto.
-    const Point3 opening{slot.x + side * 1.25f, slot.y - 2.f, slot.z + .5f};
-    const Point3 before{start.x - side * 2.f, start.y + 4.f, start.z + .5f};
-    const Point3 path[]{before, start, turn, approach, opening, slot, opening};
-    // Los controles compartidos conservan la tangente al pasar de un tramo al siguiente.
-    // Tras el puesto repetimos el hueco para llegar con velocidad relativa cero.
-    const float progress = std::clamp(t, 0.f, 1.f) * 4.f;
-    const int i = std::min(static_cast<int>(progress), 3);
+inline Point3 columnPosition(const AttackRoute& path, float seconds) {
+    const float progress = std::clamp(seconds / LegSeconds, 0.f, 5.f);
+    const int i = std::min(static_cast<int>(progress), 4);
     return catmullRom(path[i], path[i+1], path[i+2], path[i+3], progress - i);
+}
+
+inline Point3 dockingHandle(const AttackRoute& path, int gate, float direction) {
+    // En Catmull–Rom la velocidad en el nudo es (siguiente - anterior)/(2·duración).
+    // Un extremo Bézier tiene velocidad 3·(extremo - control)/duración.
+    // Al igualarlas, la nave conserva velocidad y rumbo al entrar y salir de la fila.
+    const float factor = direction * JoinSeconds / (6.f * LegSeconds);
+    return weightedSum(path[gate], path[gate+1], path[gate-1], {}, 1.f, factor, -factor, 0.f);
+}
+
+inline Point3 divePosition(const AttackRoute& path, Point3 departure, float seconds) {
+    if (seconds >= JoinSeconds) return columnPosition(path, seconds - JoinSeconds);
+    return bezier(departure, departure, dockingHandle(path, 1, -1.f), path[1], seconds / JoinSeconds);
+}
+
+inline Point3 returnPosition(const AttackRoute& path, Point3 slot, float seconds) {
+    if (seconds < 3 * LegSeconds) return columnPosition(path, seconds + 2 * LegSeconds);
+    return bezier(path[6], dockingHandle(path, 6, 1.f), slot, slot, (seconds - 3 * LegSeconds) / JoinSeconds);
 }
 }

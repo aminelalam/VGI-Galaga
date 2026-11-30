@@ -446,8 +446,8 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
         text("DIFICULTAD",380,168,13,muted,true);
         button(ui::difficultyButton(0),"NORMAL",hard ? muted : cyan,16,!hard);
         button(ui::difficultyButton(1),u8"DIFÍCIL",hard ? yellow : muted,16,hard);
-        text(hard ? "15 NAVES EN LA PRIMERA OLEADA. DISPARAN HASTA DOS A LA VEZ." :
-            "12 NAVES EN LA PRIMERA OLEADA. DISPARAN DE UNA EN UNA.",640,205,13,whiteC,true);
+        text(hard ? "PRIMERA OLEADA DE 5 X 5 NAVES. HASTA DOS DISPARAN A LA VEZ." :
+            "PRIMERA OLEADA DE 4 X 4 NAVES. DISPARAN DE UNA EN UNA.",640,205,13,whiteC,true);
         for (int i = 0; i < 3; ++i) {
             const auto card = ui::shipCard(i);
             const float center = card.x + card.w / 2;
@@ -575,7 +575,10 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
         }
         else if(g.stage==Stage::Combat) {
             text("HOSTILES  "+std::to_string(g.remaining()),640,107,10,muted,true);
-            if (g.rogueMode) text(g.formationName(),640,127,10,cyan,true);
+            if (g.rogueMode) {
+                const std::string side = std::to_string(g.formationSide);
+                text(std::string(g.formationName()) + "  " + side + u8"×" + side,640,127,10,cyan,true);
+            }
         }
         if(g.rogueMode){
             const bool regen=g.health<g.maxHealth&&g.health>0&&g.regenDelay<=0&&g.phase==Phase::Playing;

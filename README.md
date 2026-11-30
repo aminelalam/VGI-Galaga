@@ -12,9 +12,9 @@ Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acomp
 2. En la portada pulsa **Iniciar partida**. Elige **Normal** o **Difícil**, selecciona **Flecha**, **Delta** o **Doble Motor** y pulsa **Despegar**. Con el teclado, usa **Tab** para alternar la dificultad, **1–3** para elegir nave e **Intro** para despegar.
 3. Vuela con **WASD** o las **flechas** y mantén **Espacio** para disparar. **Q** lanza el misil especial cuando ha terminado de recargarse.
 
-En los dos primeros sectores, observa la línea que tienes delante. Los enemigos expuestos avisan y salen escalonados para atacar. Cuando vuelven, atraviesan un punto de paso antes de recuperar su sitio. En el tercer sector verás desde la cabina varias paredes de meteoritos. La posición del hueco cambia según la semilla de la incursión y el paso se va estrechando.
+En combate, la escuadra ocupa una matriz completa. En Normal empiezas con cuatro filas de cuatro naves, incluidas las cuatro del centro. La semilla baraja tres figuras por bloque de tres combates. Puedes reconocer el [cuadrado](Capturas_final/47-formacion-cuadrada.png), la [flecha](Capturas_final/44-formacion-cuna.png) y la [escalera](Capturas_final/45-formacion-escalera.png) desde la primera partida.
 
-En Normal, las primeras naves se ordenan en filas. La semilla decide en qué orden aparecen la cuña y la escalera en los sectores 2 y 5. En Difícil ya puedes ver una de estas dos figuras en el sector 1. Fíjate en los extremos elevados de la [cuña](Capturas_final/44-formacion-cuna.png) y en las parejas que forman cada [peldaño de la escalera](Capturas_final/45-formacion-escalera.png).
+Para ver la maniobra, espera sin disparar hasta que se ilumine la fila inferior. Sus naves entran en el mismo picado una detrás de otra y siguen juntas durante el giro de vuelta. Después salen la columna del [flanco derecho](Capturas_final/48-flanco-derecho.png) y la del [izquierdo](Capturas_final/49-flanco-izquierdo.png). Muévete tras el aviso para apartarte del recorrido. Las naves que siguen en su puesto necesitan tener el frente de su columna despejado y el morro orientado hacia ti para disparar. En el sector 3 entras en la cabina y esquivas las paredes de meteoritos por un hueco cada vez más estrecho.
 
 En el cuarto sector entras en órbita alrededor del jefe. **Arrastra con el botón izquierdo** o usa **WASD / flechas** para rodearlo. **R** reduce el radio y **F** lo aumenta. El cañón apunta hacia el jefe desde tu posición actual.
 
@@ -22,11 +22,11 @@ El **pulso ecuatorial** naranja barre toda la vuelta a media altura. Sube o baja
 
 ## Mostrar la dificultad en clase
 
-Para comparar los modos en menos de un minuto, empieza en **Normal** y mira el contador de hostiles antes de disparar. Espera a la primera salva, pulsa **P** y vuelve al menú con **Esc**. Repite con la misma nave en **Difícil**. Verás otra columna en la formación y disparos desde dos posiciones. El nivel de **Amenaza** aparece junto al marcador.
+Para comparar los modos en menos de un minuto, empieza en **Normal** y mira el contador de hostiles antes de disparar. Espera a la primera salva, pulsa **P** y vuelve al menú con **Esc**. Repite en **Difícil**. La matriz inicial de 4 × 4 puestos pasa a 5 × 5, y pueden disparar hasta dos naves por salva si te tienen a tiro. El nivel de **Amenaza** aparece junto al marcador.
 
 | Primer ciclo | Normal | Difícil |
 | --- | ---: | ---: |
-| Enemigos al entrar en el sector 1 | 12 | 15 |
+| Enemigos al entrar en el sector 1 | 16 (4 × 4) | 25 (5 × 5) |
 | Naves que disparan por salva de formación | 1 | Hasta 2 |
 | Duración del corredor de asteroides del sector 3 | 10 s | 11,5 s |
 | Vida del jefe del sector 4 | 36 | 54 |

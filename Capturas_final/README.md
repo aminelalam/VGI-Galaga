@@ -12,7 +12,7 @@ En **Ajustes** puedes bajar la música y seguir oyendo los disparos, o activar e
 
 ![Las tres naves disponibles antes de despegar](01-final-menu.png)
 
-Antes de despegar puedes alternar entre Normal y Difícil. En el primer sector del modo difícil salen 15 naves y pueden disparar dos a la vez. El indicador de amenaza comienza en 2 y sube a 3 tras derrotar al primer jefe. [Ver el modo difícil en vuelo](35-modo-dificil.png)
+Antes de despegar puedes alternar entre Normal y Difícil. En el primer sector del modo difícil salen 25 naves y pueden disparar dos a la vez si ambas te tienen a tiro. El indicador de amenaza comienza en 2 y sube a 3 tras derrotar al primer jefe. [Ver el modo difícil en vuelo](35-modo-dificil.png)
 
 En el [hangar](04-hangar-original.png) puedes ver la nave elegida y cambiarle la pintura. El verificador abre las nueve pinturas para comparar el resultado. En la galería aparecen [Ion Cian](05-skin-1.png), [Amatista](05-skin-4.png), [Supernova](05-skin-8.png) y [la pintura equipada](11-hangar-equipped.png). Las [mallas de frente](32-original-geometry.png) y [en ángulo](33-original-geometry-side.png) muestran la forma de las naves con su geometría original.
 
@@ -32,11 +32,12 @@ Cada una de estas tres capturas parte de una nave con todas las ranuras ocupadas
 
 ![Puntuación, nave y equipo durante el combate](30-final-combat.png)
 
-La primera formación normal ocupa tres filas. En la [cuña en V](44-formacion-cuna.png), el centro vuela bajo y los extremos se abren hacia arriba y al fondo. En la [escalera](45-formacion-escalera.png), cada pareja de columnas ocupa un peldaño. En ambas geometrías solo puede salir la nave delantera de cada columna.
+Estas tres capturas muestran el sector 1 en Normal con distintas semillas y la misma cámara. Cuenta las dieciséis naves del [cuadrado](47-formacion-cuadrada.png), fíjate en las alas de la [flecha](44-formacion-cuna.png) y compara la altura de las parejas de columnas en la [escalera](45-formacion-escalera.png).
 
 | Mecánica | Qué observar en las dos capturas |
 | --- | --- |
-| Ataque en formación | [La vanguardia avisa desde sus puestos](36-aviso-vanguardia.png). Unos instantes después, [las naves salen en fila y dibujan distintos picados](37-picados-en-fila.png). |
+| Ataque en formación | [La fila inferior avisa](36-aviso-vanguardia.png), [entra en picado en columna](37-picados-en-fila.png) y [regresa en columna](50-regreso-batallon.png). |
+| Salidas por los lados | En la misma partida, primero sale la columna del [flanco derecho](48-flanco-derecho.png) y después la del [izquierdo](49-flanco-izquierdo.png). |
 | Corredor de meteoritos | [El primer hueco deja margen a ambos lados de la nave](38-paso-inicial.png). En una pared posterior, [el hueco cambia de posición y se estrecha](39-paso-estrecho.png). |
 | Órbita alrededor del jefe | [Vista frontal al comenzar el combate](41-jefe-frontal.png). Tras arrastrar con el ratón, [la cámara muestra al jefe desde un lateral](42-jefe-lateral.png). |
 | Ataques globales | [El cinturón naranja](43-jefe-ataque-global.png) deja libres las latitudes altas. [La onda violeta de los polos](46-jefe-descarga-polar.png) permite quedarse cerca del ecuador. |

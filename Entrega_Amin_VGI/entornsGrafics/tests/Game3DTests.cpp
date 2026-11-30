@@ -1,5 +1,6 @@
 #include "../EntornVGI/VerificationPilot.h"
 #include "EnemyFlightChecks.h"
+#include "EnemyAimChecks.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -343,7 +344,7 @@ void checkRoguelike() {
         const int expected = sector % 4;
         bounded &= difficulty.level == sector + 1 &&
             difficulty.stage == (expected == 2 ? Stage::Evasion : expected == 3 ? Stage::Boss : Stage::Combat);
-        bounded &= difficulty.enemies.size() <= 18 && difficulty.bossMaxHealth <= 360;
+        bounded &= difficulty.enemies.size() <= 25 && difficulty.bossMaxHealth <= 360;
         for (const auto& enemy : difficulty.enemies)
             bounded &= std::abs(enemy.slot.x) <= Game3D::PlayerLimitX && enemy.slotZ >= Game3D::PlayerMinZ && enemy.slotZ <= Game3D::PlayerMaxZ;
         clearSector(difficulty);
@@ -358,9 +359,9 @@ void checkRoguelike() {
     hard.selectDifficulty(Difficulty::Hard);
     normal.startRun(318);
     hard.startRun(318);
-    check(normal.threatCycle() == 1 && normal.remaining() == 12 &&
-          hard.threatCycle() == 2 && hard.remaining() == 15 && hard.level == 1,
-          "hard opens at sector one with fifteen enemies; normal opens with twelve");
+    check(normal.threatCycle() == 1 && normal.remaining() == 16 &&
+          hard.threatCycle() == 2 && hard.remaining() == 25 && hard.level == 1,
+          "normal opens with a 4 by 4 battalion and hard opens with a 5 by 5 battalion");
     hard.selectDifficulty(Difficulty::Normal);
     hard.pause();
     hard.selectDifficulty(Difficulty::Normal);
@@ -392,15 +393,15 @@ void checkRoguelike() {
           "first boss has 36 hull on normal and 54 on hard");
     clearSector(hard);
     hard.skipUpgrade();
-    check(hard.level == 5 && hard.threatCycle() == 3 && hard.remaining() == 18,
+    check(hard.level == 5 && hard.threatCycle() == 3 && hard.remaining() == 25,
           "completing the hard boss raises pressure again and starts a new formation");
     hard.startRun(850);
-    check(hard.level == 1 && hard.threatCycle() == 2 && hard.remaining() == 15,
+    check(hard.level == 1 && hard.threatCycle() == 2 && hard.remaining() == 25,
           "retry keeps the chosen difficulty and resets sector progression");
     hard.returnToMenu();
     hard.selectDifficulty(Difficulty::Normal);
     hard.startRun(850);
-    check(hard.threatCycle() == 1 && hard.remaining() == 12,
+    check(hard.threatCycle() == 1 && hard.remaining() == 16,
           "changing back to normal at the menu restores the original opening wave");
 
     for (const Difficulty mode : {Difficulty::Normal, Difficulty::Hard}) {
@@ -434,13 +435,14 @@ void checkRoguelike() {
 
 int main() {
     try {
+        checkEnemyAim(check);
         runEnemyFlightChecks(check);
         checkMeteorWalls();
         checkBossOrbit();
         checkBossAttacks();
         Game3D game;
         game.reset();
-        check(game.wave == 1 && game.stage == Stage::Combat && game.remaining() == 12 && game.lives == 3, "fresh campaign starts with 12 enemies and three lives");
+        check(game.wave == 1 && game.stage == Stage::Combat && game.remaining() == 16 && game.lives == 3, "fresh campaign starts with sixteen enemies and three lives");
         ticks(game, 30, {false, true, false});
         check(std::abs(game.player.x - 3.f) < .001f, "lateral speed is six units per second");
         game.reset();
@@ -458,7 +460,9 @@ int main() {
         check(game.player.x == 0 && game.playerZ == 0, "opposite controls cancel on both axes");
 
         game.reset();
-        game.invulnerable = 999;
+        // El picado pasa por la posición del piloto. Apartamos su colisión
+        // para observar el regreso de las mismas naves durante los 28 segundos.
+        game.respawn = 30.f;
         bool seen[5]{};
         float maximumStep = 0, minimumZ = 100, maximumZ = -100;
         for (int tick = 0; tick < 60 * 28; ++tick) {
@@ -629,13 +633,13 @@ int main() {
         game.pause();
         game.invulnerable = 999;
         while (game.stage == Stage::Evasion) game.update(pilot(game));
-        check(game.wave == 2 && game.remaining() == 15 && game.obstacles.empty(), "second wave starts with clean transient state");
+        check(game.wave == 2 && game.remaining() == 25 && game.obstacles.empty(), "second wave starts with clean transient state");
         for (auto& enemy : game.enemies) enemy.alive = false;
         game.update({});
         check(game.stage == Stage::Evasion && game.stageDuration == 15.f, "second evasion is a distinct timed phase");
         checkEvasion(game);
         while (game.stage == Stage::Evasion) game.update(pilot(game));
-        check(game.wave == 3 && game.remaining() == 18, "third wave has eighteen enemies");
+        check(game.wave == 3 && game.remaining() == 25, "third wave fills a five by five matrix");
         for (auto& enemy : game.enemies) enemy.alive = false;
         game.update({});
         check(game.stage == Stage::Boss && game.bossHealth == 36 && game.remaining() == 1, "clearing three waves introduces the boss");

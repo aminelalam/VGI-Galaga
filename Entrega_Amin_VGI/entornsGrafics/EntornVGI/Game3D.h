@@ -40,8 +40,9 @@ struct PlayerProfile {
     }
 };
 enum class EnemyPhase { Entering, Formation, Warning, Diving, Returning };
-enum class DivePattern { LeftArc, RightArc, Weave };
-enum class FormationShape { Rows, Chevron, Steps };
+// Dos puntos auxiliares fijan las tangentes de entrada y salida de la ruta común.
+using AttackRoute = std::array<FlightVector, 8>;
+enum class FormationShape { Square, Chevron, Steps };
 struct Input {
     bool left = false, right = false, fire = false;
     bool up = false, down = false, special = false;
@@ -53,12 +54,12 @@ struct Enemy {
     bool alive = true, shot = false;
     EnemyPhase phase = EnemyPhase::Entering;
     Vec2 pos, previous, slot, start;
-    float timer = 0, targetX = 0, targetY = 0;
-    int column = 0, launchOrder = 0;
-    DivePattern pattern = DivePattern::LeftArc;
+    float timer = 0;
+    int row = 0, column = 0, launchOrder = 0;
     float z = 0, previousZ = 0;
-    float slotZ = 0, startZ = 0, targetZ = 0;
+    float slotZ = 0, startZ = 0;
     float velocityX = 0, velocityY = 0, velocityZ = 0;
+    FlightVector forward{0, -1, 0}; // Dirección del morro, en coordenadas del mundo.
     float radius = EnemyHitRadius, hitFlash = 0;
     int hp = 1, maxHp = 1;
 };
@@ -115,7 +116,8 @@ public:
     Phase phase = Phase::Menu;
     int menuFocus = 0, settingsFocus = 0;
     Stage stage = Stage::Combat;
-    FormationShape formationShape = FormationShape::Rows;
+    FormationShape formationShape = FormationShape::Square;
+    int formationSide = 4;
     Weapon weapon = Weapon::Single;
     Vec2 player{0, -4}, previousPlayer{0, -4};
     BossOrbit orbit;
@@ -187,6 +189,7 @@ private:
     float bossOrbit = 0;
     int nextId = 100, nextAttacker = 0, obstacleBurst = 0;
     int attackWave = 0;
+    AttackRoute attackRoute{};
     void startWave();
     void startEvasion();
     void startBoss();
@@ -194,9 +197,9 @@ private:
     void placeOnOrbit();
     void updateBossWave(const BossOrbit& beforeMove, float dt);
     void firePlayer(Weapon mode);
-    void fireEnemy(const Enemy& enemy, float offsetX = 0, float offsetZ = 0);
+    bool fireEnemy(const Enemy& enemy, float offsetX = 0, float offsetZ = 0);
     void moveEnemies(float dt);
-    void launchFrontRow();
+    void launchAttackLine();
     void moveObstacles(float dt);
     void spawnMeteorWall();
     Vec2 previousOpening;  // Coordenadas X y Z del hueco anterior.

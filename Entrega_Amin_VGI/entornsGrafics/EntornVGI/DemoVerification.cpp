@@ -150,7 +150,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
         clickButton(ui::difficultyButton(1));
         clickHud(640, 573);
         if (game.phase != Phase::Playing || game.selectedShip != 1 || game.profile.difficulty != Difficulty::Hard ||
-            game.level != 1 || game.enemies.size() != 15)
+            game.level != 1 || game.enemies.size() != 25)
             throw std::runtime_error("launch did not start a hard sector with Delta");
         for (int tick=0; tick<210; ++tick) game.update({});
         capture("35-modo-dificil");
@@ -365,24 +365,71 @@ bool CEntornVGIView::VerifyDemoRendering() {
         if(loadRogueProfile(clean,profileTest)||clean.profile.credits!=120)throw std::runtime_error("corrupt profile changed default state");
         report<<"PASS profile persistence roundtrip and corrupt-save fallback; production profile untouched\n";
 
-        origin="sector one, timed from launch, ordinary inputs";
+        // Tres semillas del sector 1 permiten comparar las figuras a la
+        // misma distancia, con la misma cámara y las dieciséis naves vivas.
+        origin="ordinary sector one; complete formations before the first dive";
         game=Game3D{};
-        game.startRun(51);
-        for (int i=0;i<324;++i) game.update({});
-        capture("36-aviso-vanguardia");
-        for (int i=0;i<132;++i) game.update({});
-        capture("37-picados-en-fila");
-        origin="sector two entry fixture; formation geometry determined by the run seed";
         auto captureFormation = [&](unsigned seed, FormationShape expected, const char* filename) {
             game.startRun(seed);
-            game.phase=Phase::Upgrade;
-            game.skipUpgrade();
             for (int tick=0;tick<235;++tick) game.update({});
-            if (game.formationShape!=expected) throw std::runtime_error("unexpected formation variant");
+            if (game.formationShape!=expected || game.remaining()!=16)
+                throw std::runtime_error("unexpected sector one formation");
             capture(filename);
         };
         captureFormation(2,FormationShape::Chevron,"44-formacion-cuna");
-        captureFormation(3,FormationShape::Steps,"45-formacion-escalera");
+        captureFormation(8,FormationShape::Steps,"45-formacion-escalera");
+        captureFormation(1,FormationShape::Square,"47-formacion-cuadrada");
+
+        // Seguimos una sola partida. Moverse después del aviso deja pasar el
+        // convoy entero y permite fotografiar los dos flancos de esa matriz.
+        origin="one ordinary square wave; player dodges the three attack lines without firing";
+        const char* dives[]{"37-picados-en-fila","48-flanco-derecho","49-flanco-izquierdo"};
+        for (int group=0; group<3; ++group) {
+            bool warned=false, dived=false, returned=false;
+            bool regrouped = false;
+            for (int tick=0; tick<60*22 && game.phase==Phase::Playing && !regrouped; ++tick) {
+                // Un óvalo suave deja pasar a la escuadra sin disparar.
+                // El piloto solo pulsa los mismos cuatro mandos de la partida.
+                const float targetX = 4.5f * std::sin(game.time * .4f);
+                const float targetZ = 2.f * std::cos(game.time * .4f);
+                Input steer;
+                steer.left = game.player.x > targetX + .08f;
+                steer.right = game.player.x < targetX - .08f;
+                steer.down = game.playerZ > targetZ + .08f;
+                steer.up = game.playerZ < targetZ - .08f;
+                game.update(steer);
+                const auto leader=std::find_if(game.enemies.begin(),game.enemies.end(),[](const Enemy& e) {
+                    return e.alive && e.launchOrder==0 && (e.phase==EnemyPhase::Diving || e.phase==EnemyPhase::Returning);
+                });
+                const auto warning=std::count_if(game.enemies.begin(),game.enemies.end(),[](const Enemy& e) {
+                    return e.alive && e.phase==EnemyPhase::Warning && e.timer>=.18f;
+                });
+                if (warning==game.formationSide && !warned) {
+                    for (const auto& e:game.enemies) {
+                        if (e.phase!=EnemyPhase::Warning) continue;
+                        const bool expected=group==0 ? e.row==0 : e.column==(group==1 ? game.formationSide-1 : 0);
+                        if (!expected) throw std::runtime_error("unexpected attacking edge of the square");
+                    }
+                    if (group==0) capture("36-aviso-vanguardia");
+                    warned=true;
+                }
+                if (leader!=game.enemies.end() && leader->phase==EnemyPhase::Diving &&
+                    leader->timer>=2.65f && !dived) {
+                    capture(dives[group]);
+                    dived=true;
+                }
+                if (leader!=game.enemies.end() && leader->phase==EnemyPhase::Returning &&
+                    leader->timer>=1.85f && !returned) {
+                    if (group==0) capture("50-regreso-batallon");
+                    returned=true;
+                }
+                regrouped=warned && dived && returned && std::all_of(game.enemies.begin(),game.enemies.end(),[](const Enemy& e){
+                    return e.alive && e.phase==EnemyPhase::Formation;
+                });
+            }
+            if (!regrouped) throw std::runtime_error("attack train failed to regroup in ordinary play");
+        }
+        report<<"PASS filled square: lower row and both depth flanks dive, turn and dock in one run\n";
 
         origin="sector entry fixture; ordinary flight inside the meteor corridor";
         game.level=2; game.phase=Phase::Upgrade; game.skipUpgrade();

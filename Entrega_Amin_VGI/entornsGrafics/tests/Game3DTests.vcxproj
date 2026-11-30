@@ -10,6 +10,7 @@
   <ItemGroup><ClCompile Include="Game3DTests.cpp"/><ClCompile Include="..\EntornVGI\Game3D.cpp"/></ItemGroup>
   <ItemGroup>
     <ClInclude Include="EnemyFlightChecks.h"/>
+    <ClInclude Include="EnemyAimChecks.h"/>
     <ClInclude Include="MeteorChecks.h"/>
     <ClInclude Include="OrbitChecks.h"/>
     <ClInclude Include="BossAttackChecks.h"/>
