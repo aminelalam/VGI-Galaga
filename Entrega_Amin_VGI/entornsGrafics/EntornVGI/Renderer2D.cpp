@@ -1,13 +1,42 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "Renderer2D.h"
+#include "DemoMenuLayout.h"
 #include <gl/SOIL2.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <fstream>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
 namespace galaga {
+namespace {
+// El atlas usa una celda por letra. Una vocal acentuada ocupa dos bytes en UTF-8,
+// pero debe ocupar el mismo sitio que la vocal sin acento al centrar una etiqueta.
+std::string hudGlyphs(const std::string& text) {
+    std::string cells;
+    cells.reserve(text.size());
+    for (size_t i = 0; i < text.size(); ++i) {
+        unsigned char ch = text[i];
+        if (ch == 0xc3 && i + 1 < text.size()) {
+            const auto letter = static_cast<unsigned char>(text[++i]) & 0xdf;
+            switch (letter) {
+            case 0x81: ch = 1; break; // Á
+            case 0x89: ch = 2; break; // É
+            case 0x8d: ch = 3; break; // Í
+            case 0x93: ch = 4; break; // Ó
+            case 0x9a: ch = 5; break; // Ú
+            case 0x91: ch = 6; break; // Ñ
+            case 0x9c: ch = 7; break; // Ü
+            default: ch = ' '; break;
+            }
+        }
+        if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
+        cells.push_back(ch < 128 ? static_cast<char>(ch) : ' ');
+    }
+    return cells;
+}
+}
 std::filesystem::path Renderer2D::executableDirectory() {
     wchar_t path[32768]{};GetModuleFileNameW(nullptr,path,32768);
     return std::filesystem::path(path).parent_path();
@@ -45,7 +74,7 @@ void main(){outColor=texture(image,texCoord)*tint;})";
     };
     unsigned char pixel[]={255,255,255,255};texture(white,1,1,pixel);
     // Original 5x7 glyph atlas generated once. No installed-font dependency.
-    const char* glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.-+[]!<>";
+    constexpr char glyphs[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.-+[]!<>%,\x01\x02\x03\x04\x05\x06\x07";
     const unsigned char rows[][7]={
       {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{15,16,16,16,16,16,15},
       {30,17,17,17,17,17,30},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},
@@ -61,16 +90,65 @@ void main(){outColor=texture(image,texCoord)*tint;})";
       {14,16,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},{14,17,17,15,1,1,14},
       {0,4,4,0,4,4,0},{1,1,2,4,8,16,16},{0,0,0,0,0,6,6},{0,0,0,31,0,0,0},
       {0,4,4,31,4,4,0},{14,8,8,8,8,8,14},{14,2,2,2,2,2,14},{4,4,4,4,4,0,4},
-      {2,4,8,16,8,4,2},{8,4,2,1,2,4,8}};
+      {2,4,8,16,8,4,2},{8,4,2,1,2,4,8},{25,25,2,4,8,19,19},{0,0,0,0,0,4,8},
+      {2,4,14,17,31,17,17},{2,4,31,16,30,16,31},{2,4,14,4,4,4,14},
+      {2,4,14,17,17,17,14},{2,4,17,17,17,17,14},{10,20,17,25,21,19,17},
+      {10,0,17,17,17,17,14}};
+    static_assert(std::size(rows) == sizeof(glyphs)-1, "Cada glifo necesita siete filas");
     std::array<unsigned char,128*64*4> atlas{};
     for(int i=0;glyphs[i];++i){unsigned ch=unsigned(glyphs[i]);int x=(ch%16)*8,y=(ch/16)*8;
         for(int r=0;r<7;++r)for(int c=0;c<5;++c)if(rows[i][r]&(1<<(4-c))){auto p=((y+r)*128+x+c)*4;atlas[p]=atlas[p+1]=atlas[p+2]=atlas[p+3]=255;}}
     texture(font,128,64,atlas.data());glBindVertexArray(0);
+    loadNebula();
 }
-void Renderer2D::release(){if(scoreLabel)glDeleteTextures(1,&scoreLabel);if(font)glDeleteTextures(1,&font);if(white)glDeleteTextures(1,&white);if(vbo)glDeleteBuffers(1,&vbo);if(vao)glDeleteVertexArrays(1,&vao);if(program)glDeleteProgram(program);scoreLabel=font=white=vbo=vao=program=0;}
+void Renderer2D::loadNebula() {
+    // ifstream abre la ruta Unicode de Windows. SOIL recibe los bytes del PNG
+    // para que instalar el juego en una carpeta con acentos también funcione.
+    const auto path = executableDirectory() / L"Recursos_Galaga3D" / L"hud" / L"nebulosa.png";
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const std::streamoff length = file.tellg();
+    if (length <= 0 || length > 32 * 1024 * 1024) return;
+    std::vector<unsigned char> bytes(static_cast<size_t>(length));
+    file.seekg(0);
+    if (!file.read(reinterpret_cast<char*>(bytes.data()), length)) return;
+
+    int width = 0, height = 0, channels = 0;
+    unsigned char* pixels = SOIL_load_image_from_memory(bytes.data(), int(length), &width, &height, &channels, SOIL_LOAD_RGBA);
+    if (!pixels) return;
+    GLint maxSize = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
+    if (width > 0 && height > 0 && width <= maxSize && height <= maxSize) {
+        glGenTextures(1, &nebula);
+        glBindTexture(GL_TEXTURE_2D, nebula);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        GLint uploadedWidth = 0;
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &uploadedWidth);
+        if (uploadedWidth == width) {
+            nebulaAspect = float(width) / height;
+        } else {
+            glDeleteTextures(1, &nebula);
+            nebula = 0;
+        }
+    }
+    SOIL_free_image_data(pixels);
+}
+void Renderer2D::release() {
+    if (nebula) glDeleteTextures(1, &nebula);
+    if (font) glDeleteTextures(1, &font);
+    if (white) glDeleteTextures(1, &white);
+    if (vbo) glDeleteBuffers(1, &vbo);
+    if (vao) glDeleteVertexArrays(1, &vao);
+    if (program) glDeleteProgram(program);
+    nebula = font = white = vbo = vao = program = 0;
+}
 void Renderer2D::begin(int width,int height){
     glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDisable(GL_CULL_FACE);glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
-    float s=std::min(width/1280.f,height/720.f);int vw=int(1280*s),vh=int(720*s);glViewport((width-vw)/2,(height-vh)/2,vw,vh);
+    const auto view = ui::fitViewport(width, height);
+    glViewport(view.left, view.bottom, view.width, view.height);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(program);glUniform1i(glGetUniformLocation(program,"image"),0);glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);
@@ -90,20 +168,25 @@ void Renderer2D::flush(unsigned int texture){
 void Renderer2D::quad(float x,float y,float w,float h,Color c,float u1,float v1,float u2,float v2){
     Vertex a{x,y,u1,v1,c.r,c.g,c.b,c.a},b{x+w,y,u2,v1,c.r,c.g,c.b,c.a},d{x,y+h,u1,v2,c.r,c.g,c.b,c.a},e{x+w,y+h,u2,v2,c.r,c.g,c.b,c.a};vertices.insert(vertices.end(),{a,b,e,a,e,d});
 }
-void Renderer2D::image(unsigned int texture,float x,float y,float w,float h){
-    flush();quad(x,y,w,h,{1,1,1,1});flush(texture);
-}
 void Renderer2D::border(float x,float y,float w,float h,Color c){quad(x,y,w,2,c);quad(x,y+h-2,w,2,c);quad(x,y,2,h,c);quad(x+w-2,y,2,h,c);}
 void Renderer2D::text(const std::string& value,float x,float y,int height,Color c,bool center){
-    flush();float unit=height/7.f,advance=unit*6;if(center)x-=(value.size()*advance-unit)*.5f;
-    for(unsigned char ch:value){if(ch>='a'&&ch<='z')ch-=32;if(ch>127)ch=' ';float u=float((ch%16)*8)/128,v=float((ch/16)*8)/64;quad(x,y,unit*5,float(height),c,u,v,u+5.f/128,v+7.f/64);x+=advance;}flush(font);
+    const auto cells = hudGlyphs(value);
+    const float unit = height / 7.f, advance = unit * 6;
+    if (center) x -= (cells.size() * advance - unit) * .5f;
+    flush();
+    for (unsigned char ch : cells) {
+        const float u = (ch % 16) * 8.f / 128, v = (ch / 16) * 8.f / 64;
+        quad(x,y,unit*5,float(height),c,u,v,u+5.f/128,v+7.f/64);
+        x += advance;
+    }
+    flush(font);
 }
 void Renderer2D::wrappedText(const std::string& value,float x,float y,float width,int height,Color color,int maxLines){
     const int columns=std::max(1,int(width/(height/7.f*6.f)));
     std::string lineText,word;int count=0;
     auto emit=[&]{if(!lineText.empty()&&count<maxLines){text(lineText,x,y+count*(height+9.f),height,color);++count;lineText.clear();}};
     auto add=[&]{if(word.empty())return;if(!lineText.empty()&&int(lineText.size()+word.size()+1)>columns)emit();if(!lineText.empty())lineText+=' ';lineText+=word;word.clear();};
-    for(char ch:value){if(ch==' '||ch=='\n'){add();if(ch=='\n')emit();}else word+=ch;}
+    for(char ch:hudGlyphs(value)){if(ch==' '||ch=='\n'){add();if(ch=='\n')emit();}else word+=ch;}
     add();emit();
 }
 void Renderer2D::gradient(float x,float y,float w,float h,Color top,Color bottom){
@@ -144,30 +227,114 @@ Renderer2D::Color Renderer2D::moduleColor(ModuleType type){
     case ModuleType::Armour:return {.59f,.67f,1};case ModuleType::Engine:return {.7f,.43f,1};
     case ModuleType::Missile:return {1,.35f,.63f};default:return {.28f,.37f,.47f};}
 }
-void Renderer2D::equipmentSlots(const Game3D& g,float y,bool choosing){
-    const Color whiteC{.91f,.95f,1},muted{.48f,.61f,.72f},cyan{.25f,.87f,1};
-    const char* keys[]={"Z","X","C"};
-    const float start=choosing?147.f:462.f,width=choosing?310.f:250.f,gap=choosing?28.f:12.f;
-    for(int i=0;i<3;++i){const float x=start+i*(width+gap);const auto& slot=g.equipment[i];const Color accent=moduleColor(slot.type);
-        panel(x,y,width,choosing?75.f:66.f,accent,choosing&&i==g.activeEquipSlot);
-        text(choosing?std::string(keys[i])+"  RANURA "+std::to_string(i+1):"SLOT "+std::to_string(i+1),x+12,y+10,8,choosing&&i==g.activeEquipSlot?cyan:muted);
-        std::string name=slot.type==ModuleType::None?"SIN MODULO":Game3D::moduleName(slot.type);
-        text(name,x+12,y+29,choosing?13:11,slot.type==ModuleType::None?muted:whiteC);
-        if(slot.type!=ModuleType::None){for(int level=0;level<5;++level)quad(x+width-65+level*9,y+14,6,5,level<slot.tier?accent:Color{.10f,.17f,.22f});}
-        if(choosing&&i==g.activeEquipSlot)text("REEMPLAZO SELECCIONADO",x+12,y+55,7,cyan);
+void Renderer2D::moduleIcon(ModuleType type, float x, float y, Color color) {
+    auto stroke = [&](float x1, float y1, float x2, float y2) {
+        line(x + x1, y + y1, x + x2, y + y2, 3.f, color);
+    };
+    switch (type) {
+    case ModuleType::Damage:
+        circle(x, y, 13, color, 2);
+        for (int sign : {-1, 1}) {
+            stroke(sign * 9.f, 0, sign * 22.f, 0);
+            stroke(0, sign * 9.f, 0, sign * 22.f);
+        }
+        break;
+    case ModuleType::FireRate:
+        for (int offset : {-11, 0, 11}) {
+            stroke(float(offset - 6), 12, float(offset + 6), -12);
+        }
+        break;
+    case ModuleType::Regen:
+        quad(x - 17, y - 4, 34, 8, color);
+        quad(x - 4, y - 17, 8, 34, color);
+        break;
+    case ModuleType::Hull:
+        stroke(-16, -13, 16, -13);
+        stroke(16, -13, 11, 12);
+        stroke(11, 12, -11, 12);
+        stroke(-11, 12, -16, -13);
+        stroke(-8, 0, 8, 0);
+        break;
+    case ModuleType::Armour:
+        stroke(0, -17, 17, -11);
+        stroke(17, -11, 13, 7);
+        stroke(13, 7, 0, 18);
+        stroke(0, 18, -13, 7);
+        stroke(-13, 7, -17, -11);
+        stroke(-17, -11, 0, -17);
+        break;
+    case ModuleType::Engine:
+        for (int offset : {-8, 5}) {
+            stroke(-15, float(offset + 6), 0, float(offset - 5));
+            stroke(0, float(offset - 5), 15, float(offset + 6));
+        }
+        break;
+    case ModuleType::Missile:
+        stroke(-13, 5, 14, -15);
+        stroke(14, -15, 8, 6);
+        stroke(8, 6, -6, 12);
+        stroke(-6, 12, -13, 5);
+        stroke(-11, 12, -18, 19);
+        break;
+    default:
+        break;
+    }
+}
+void Renderer2D::equipmentSlots(const Game3D& g, float y, bool expanded) {
+    const Color ink{.91f, .95f, 1}, muted{.53f, .65f, .75f};
+    const float start = expanded ? 147.f : 462.f;
+    const float width = expanded ? 310.f : 250.f;
+    const float gap = expanded ? 28.f : 12.f;
+    for (int i = 0; i < int(g.equipment.size()); ++i) {
+        const auto& slot = g.equipment[i];
+        const bool occupied = slot.type != ModuleType::None;
+        const Color accent = moduleColor(slot.type);
+        const float x = start + i * (width + gap);
+        panel(x, y, width, expanded ? 76.f : 62.f, accent);
+        if (occupied) quad(x, y, 3, expanded ? 76.f : 62.f, accent);
+        text("RANURA " + std::to_string(i + 1), x + 15, y + 11, 10, muted);
+        text(occupied ? Game3D::moduleName(slot.type) : "LIBRE",
+             x + 15, y + (expanded ? 39.f : 34.f), expanded ? 16 : 13, occupied ? ink : muted);
+        if (occupied) {
+            text("NV " + std::to_string(slot.tier), x + width - 72, y + 11, 10, accent);
+            for (int level = 0; level < Game3D::MaxModuleTier; ++level) {
+                const Color bar = level < slot.tier ? accent : Color{.10f, .17f, .22f};
+                quad(x + width - 72 + level * 11, y + 32, 8, 5, bar);
+            }
+        }
     }
 }
 void Renderer2D::background(const Game3D& g,int width,int height){
     begin(width,height);glClearColor(.002f,.005f,.012f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    gradient(0,0,1280,720,{.006f,.016f,.039f,1},{.002f,.006f,.017f,1});
-    glow(130,150,520,{.04f,.38f,.6f,.13f});glow(1120,470,490,{.35f,.06f,.58f,.14f});
-    for(int i=0;i<120;++i){const float x=float((i*277+91)%1278),base=float((i*157+49)%718);
-        const float y=std::fmod(base+g.uiTime*(1.5f+(i%4)),720.f),pulse=.28f+.22f*std::sin(g.uiTime*(.4f+i%3)+i);
-        quad(x,y,i%11==0?2.f:1.f,i%11==0?2.f:1.f,{.62f,.82f,1,pulse});
-        if(i%23==0){line(x-3,y,x+3,y,1,{.4f,.7f,1,pulse*.5f});line(x,y-3,x,y+3,1,{.4f,.7f,1,pulse*.5f});}}
+    if (nebula) {
+        const bool atBase = g.phase == Phase::Menu || g.phase == Phase::Hangar || g.phase == Phase::Slots;
+        const float light = atBase ? .85f : .68f;
+        // Recortamos la imagen al formato del corredor sin estirar sus estrellas.
+        constexpr float aspect = 1280.f / 720;
+        const float u = .5f * (1 - std::min(1.f, aspect / nebulaAspect));
+        const float v = .5f * (1 - std::min(1.f, nebulaAspect / aspect));
+        quad(0, 0, 1280, 720, {light, light, light}, u, v, 1 - u, 1 - v);
+        flush(nebula);
+    } else {
+        gradient(0,0,1280,720,{.006f,.016f,.039f,1},{.002f,.006f,.017f,1});
+        glow(130,150,520,{.04f,.38f,.6f,.13f});glow(1120,470,490,{.35f,.06f,.58f,.14f});
+        for(int i=0;i<120;++i){const float x=float((i*277+91)%1278),base=float((i*157+49)%718);
+            const float y=std::fmod(base+g.uiTime*(1.5f+(i%4)),720.f),pulse=.28f+.22f*std::sin(g.uiTime*(.4f+i%3)+i);
+            quad(x,y,i%11==0?2.f:1.f,i%11==0?2.f:1.f,{.62f,.82f,1,pulse});
+            if(i%23==0){line(x-3,y,x+3,y,1,{.4f,.7f,1,pulse*.5f});line(x,y-3,x,y+3,1,{.4f,.7f,1,pulse*.5f});}}
+    }
     if(g.phase==Phase::Menu){
         circle(640,360,264,{.15f,.36f,.57f,.12f});
-        for(int i=0;i<3;++i){const float x=215+i*300.f;panel(x,257,250,242,skinColor(g.profile.selectedSkins[i]),i==g.selectedShip);}
+        for (int i = 0; i < 3; ++i) {
+            const auto card = ui::shipCard(i);
+            const bool selected = i == g.selectedShip;
+            const Color accent = selected ? Color{.24f,.87f,1} : Color{.23f,.39f,.52f};
+            panel(card.x, card.y, card.w, card.h, accent, selected);
+            const float center = card.x + card.w / 2;
+            glow(center, 366, 100, {accent.r,accent.g,accent.b,selected ? .17f : .07f});
+            circle(center, 366, 86, {accent.r,accent.g,accent.b,selected ? .23f : .11f});
+            line(card.x + 16, 450, card.x + card.w - 16, 450, 1, {accent.r,accent.g,accent.b,.32f});
+        }
     }else if(g.phase==Phase::Hangar){
         circle(370,365,183,{.18f,.49f,.68f,.25f});circle(370,365,204,{.18f,.49f,.68f,.09f});
         line(155,510,585,510,1,{.18f,.49f,.68f,.35f});
@@ -178,47 +345,64 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
     begin(width,height);
     const Color whiteC{.91f,.95f,1},yellow{1,.78f,.28f},red{1,.3f,.35f},cyan{.25f,.87f,1},green{.35f,1,.69f},muted{.48f,.61f,.72f};
     const char* ships[]={"FLECHA","DELTA","DOBLE MOTOR"};
+    auto button = [&](ui::Rect box, const std::string& label, Color color, int size, bool primary = false) {
+        panel(box.x, box.y, box.w, box.h, color, primary);
+        text(label, box.x + box.w / 2, box.y + (box.h - size) / 2, size, color, true);
+    };
     const bool base=g.phase==Phase::Menu||g.phase==Phase::Hangar||g.phase==Phase::Slots;
     if(base){
-        text("VGI / ORBITAL DIVISION",42,28,9,muted);
-        text("CREDITOS  "+std::to_string(g.profile.credits),995,28,12,yellow);
+        text("VGI / DEMO 2",42,28,10,muted);
+        text(u8"CRÉDITOS  "+std::to_string(g.profile.credits),995,28,12,yellow);
         line(42,50,1238,50,1,{.15f,.31f,.43f,.7f});
         text("PERFIL LOCAL",42,686,8,muted);
         text("MEJOR SECTOR  "+std::to_string(g.profile.bestLevel),1000,686,8,cyan);
     }
     if(g.phase==Phase::Menu){
-        text("GALAGA 3D",642,82,52,{.04f,.22f,.32f},true);text("GALAGA 3D",640,78,52,whiteC,true);
-        text("ROGUE SECTORS",640,153,15,cyan,true);
-        text("UNA NAVE. TRES MODULOS. HASTA DONDE PUEDAS LLEGAR.",640,197,11,muted,true);
-        for(int i=0;i<3;++i){const float x=340+i*300.f;const bool selected=i==g.selectedShip;
-            text("0"+std::to_string(i+1),x-104,274,12,selected?cyan:muted);
-            text(ships[i],x,460,17,selected?whiteC:muted,true);
-            text(Game3D::skinName(g.profile.selectedSkins[i]),x,486,8,skinColor(g.profile.selectedSkins[i]),true);}
-        text("1 / 2 / 3  ELIGE TU NAVE",640,522,11,muted,true);
-        panel(415,556,450,52,cyan,true);text("ENTER  INICIAR INCURSION",640,574,19,whiteC,true);
-        text("H  HANGAR Y SKINS",410,633,12,cyan,true);text("T  ORBITAL SLOTS",867,633,12,yellow,true);
-        text("WASD VOLAR   ESPACIO DISPARAR   Q MISIL   P PAUSA",640,663,9,muted,true);
+        text("GALAGA 3D", 642, 76, 50, {.04f,.22f,.32f}, true);
+        text("GALAGA 3D", 640, 72, 50, whiteC, true);
+        text("ROGUE SECTORS", 640, 139, 14, cyan, true);
+        text("ELIGE TU NAVE", 640, 179, 20, whiteC, true);
+        text("LOS TRES MODELOS COMPARTEN ARMAS Y VELOCIDAD", 640, 212, 10, muted, true);
+        for (int i = 0; i < 3; ++i) {
+            const auto card = ui::shipCard(i);
+            const float center = card.x + card.w / 2;
+            const bool selected = i == g.selectedShip;
+            text("[" + std::to_string(i + 1) + "]", card.x + 14, card.y + 15, 12, selected ? cyan : muted);
+            if (selected) text("SELECCIONADA", card.x + 123, card.y + 18, 10, cyan);
+            text(ships[i], center, 461, 17, selected ? whiteC : muted, true);
+            text(Game3D::skinName(g.profile.selectedSkins[i]), center, 486, 9,
+                skinColor(g.profile.selectedSkins[i]), true);
+        }
+        text("CLIC EN UNA NAVE O USA LAS FLECHAS", 640, 520, 11, muted, true);
+        button(ui::launch, "[ENTER]  DESPEGAR CON " + std::string(ships[g.selectedShip]), cyan, 16, true);
+        button(ui::hangar, "[H]  HANGAR", whiteC, 12);
+        button(ui::slots, "[T]  SORTEO DE PINTURAS", yellow, 12);
+        text("WASD VOLAR   ESPACIO DISPARAR   Q MISIL   P PAUSA", 640, 677, 9, muted, true);
     }else if(g.phase==Phase::Hangar){
-        text("HANGAR",105,85,40,whiteC);text("CONSERVA TU NAVE. CAMBIA SU IDENTIDAD.",107,145,11,muted);
-        text(ships[std::clamp(g.selectedShip,0,2)],370,192,22,whiteC,true);
+        text("HANGAR",105,85,40,whiteC);
+        text("ELIGE UNA PINTURA PARA CADA NAVE",107,145,11,muted);
+        button(ui::previousShip, "<", cyan, 17);
+        button(ui::nextShip, ">", cyan, 17);
+        text(ships[g.selectedShip],370,193,20,whiteC,true);
         text(Game3D::skinName(g.currentSkin()),370,541,18,skinColor(g.currentSkin()),true);
-        text("1 / 2 / 3  CAMBIAR NAVE",370,580,11,muted,true);
-        text("COLECCION DE SKINS",740,192,15,whiteC);
+        text("FLECHAS O 1 / 2 / 3  CAMBIAR NAVE",370,571,10,muted,true);
+        text("PINTURAS",740,192,15,whiteC);
         int unlocked=0;
-        for(int skin=0;skin<Game3D::SkinCount;++skin){const float x=740+(skin%3)*145.f,y=228+(skin/3)*83.f;const bool owned=g.skinUnlocked(skin),selected=skin==g.currentSkin();
+        for(int skin=0;skin<Game3D::SkinCount;++skin){const auto box=ui::paint(skin);const float x=box.x,y=box.y;const bool owned=g.skinUnlocked(skin),selected=skin==g.currentSkin();
             if(owned)++unlocked;const Color color=skinColor(skin);panel(x,y,132,69,color,selected);
             if(owned){quad(x+13,y+12,22,12,color);quad(x+39,y+12,8,12,{color.r*.4f,color.g*.4f,color.b*.4f});}
             else{border(x+14,y+12,18,14,{.2f,.27f,.34f});line(x+17,y+10,x+29,y+24,2,{.2f,.27f,.34f});}
             text(Game3D::skinName(skin),x+12,y+41,8,owned?whiteC:muted);
             if(selected)quad(x+118,y+12,5,5,cyan);}
         text(std::to_string(unlocked)+" / "+std::to_string(Game3D::SkinCount)+" DESBLOQUEADAS",740,499,11,cyan);
-        text("Q / E  RECORRER SKINS DISPONIBLES",740,534,11,whiteC);
-        text("LAS SKINS SOLO CAMBIAN EL ASPECTO",740,565,9,muted);
-        panel(740,604,420,44,yellow,true);text("T  GANAR SKINS EN SLOTS",950,619,14,yellow,true);
-        text("ENTER  INICIAR INCURSION     ESC  VOLVER",370,633,10,whiteC,true);
+        text("CLIC O Q / E PARA EQUIPAR UNA PINTURA",740,534,11,whiteC);
+        text("LAS PINTURAS SOLO CAMBIAN EL COLOR",740,565,9,muted);
+        button(ui::hangarSlots, "[T]  SORTEO DE PINTURAS", yellow, 13);
+        button(ui::hangarLaunch, "[ENTER]  DESPEGAR CON " + std::string(ships[g.selectedShip]), cyan, 15, true);
+        button(ui::hangarBack, "[ESC]  VOLVER", whiteC, 10);
     }else if(g.phase==Phase::Slots){
-        text("ORBITAL SLOTS",640,92,38,whiteC,true);text("TRES RODILLOS. UN NUEVO ASPECTO PARA TU NAVE.",640,157,11,muted,true);
-        text("GIRO  "+std::to_string(Game3D::SlotCost)+" CREDITOS",640,198,14,yellow,true);
+        text("SORTEO ORBITAL",640,92,38,whiteC,true);text(u8"GASTA CRÉDITOS DEL JUEGO PARA CONSEGUIR PINTURAS",640,157,11,muted,true);
+        text("GIRO  "+std::to_string(Game3D::SlotCost)+u8" CRÉDITOS",640,198,14,yellow,true);
         for(int i=0;i<3;++i){const float x=235+i*280.f;panel(x,252,250,222,{.27f,.45f,.66f},false);
             const float stop=.75f+i*.6f;const bool rolling=g.slotSpinning&&g.slotTime<stop;
             const int value=rolling?(g.reels[i]+int(g.uiTime*(18.f+i*3)))%Game3D::SkinCount:g.reels[i];
@@ -228,41 +412,68 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
             text("0"+std::to_string(value+1),x+125,404,13,whiteC,true);
             text(Game3D::skinName(value),x+125,438,11,color,true);
             quad(x+12,274,226,1,{.13f,.24f,.36f,.7f});}
-        text(g.slotSpinning?"TRANSMISION EN CURSO":"ENTER / ESPACIO  GIRAR",640,518,21,g.slotSpinning?cyan:yellow,true);
+        button(ui::spin, g.slotSpinning ? "GIRANDO" : "[ENTER / ESPACIO]  GIRAR", g.slotSpinning ? muted : yellow, 17, !g.slotSpinning);
         if(!g.slotSpinning&&!g.statusMessage.empty())wrappedText(g.statusMessage,245,561,790,13,g.slotRewardSkin>=0?green:cyan,2);
-        else text("LOS CREDITOS SE CONSIGUEN SUPERANDO SECTORES",640,564,10,muted,true);
-        text("GARANTIA DE SKIN EN HASTA 3 GIROS",640,614,10,muted,true);
-        text("H  EQUIPAR SKINS     ESC  VOLVER",640,652,11,whiteC,true);
-    }else if(g.phase==Phase::Upgrade){
-        quad(0,0,1280,720,{.002f,.009f,.023f,.91f});
-        text("SECTOR "+std::to_string(g.level)+" COMPLETADO",640,46,13,cyan,true);
-        text("ELIGE UNA MEJORA",640,85,32,whiteC,true);
-        text("+"+std::to_string(g.lastRewardCredits)+" CREDITOS  /  TU EQUIPO DEFINE LA SIGUIENTE RONDA",640,141,10,yellow,true);
-        bool empty=false;for(const auto& slot:g.equipment)empty|=slot.type==ModuleType::None;
-        for(int i=0;i<3;++i){const float x=147+i*338.f;const auto type=g.offers[i];const Color accent=moduleColor(type);
-            panel(x,190,310,300,accent,false);glow(x+155,249,72,{accent.r,accent.g,accent.b,.13f});
-            circle(x+155,247,25,accent,2);text(std::to_string(i+1),x+155,238,19,whiteC,true);
-            text(Game3D::moduleName(type),x+155,294,18,whiteC,true);
-            wrappedText(Game3D::moduleDescription(type),x+23,339,264,12,muted,4);
-            const int power=g.modulePower(type);
-            std::string effect=power>0?"POTENCIAR MODULO":empty?"EQUIPAR MODULO":"REEMPLAZA RANURA "+std::to_string(g.activeEquipSlot+1);
-            text(effect,x+155,460,9,accent,true);}
-        text("TRES RANURAS DE EQUIPO",126,517,10,whiteC);
-        text("Z / X / C  ELIGE QUE RANURA REEMPLAZAR",802,517,8,muted);
-        equipmentSlots(g,546,true);
-        text("LAS MEJORAS DURAN ESTA INCURSION. TUS SKINS Y CREDITOS SE CONSERVAN.",640,662,9,muted,true);
-        text("1 / 2 / 3 ELEGIR    ENTER PRIMERA    ESPACIO CONSERVAR EQUIPO",640,689,10,cyan,true);
+        else text(u8"CONSIGUES CRÉDITOS AL SUPERAR SECTORES",640,564,10,muted,true);
+        text(u8"UNA PINTURA NUEVA CADA TRES GIROS COMO MÁXIMO HASTA COMPLETAR LA COLECCIÓN",640,614,10,muted,true);
+        button(ui::slotsHangar, "[H]  IR AL HANGAR", g.slotSpinning ? muted : whiteC, 11);
+        button(ui::slotsBack, "[ESC]  VOLVER", g.slotSpinning ? muted : whiteC, 11);
+    } else if (g.phase == Phase::Upgrade) {
+        const int offerCount = int(g.offers.size() - std::count(g.offers.begin(), g.offers.end(), ModuleType::None));
+        quad(0, 0, 1280, 720, {.002f, .009f, .023f, .91f});
+        text("SECTOR " + std::to_string(g.level) + " COMPLETADO", 147, 42, 13, cyan);
+        text("+" + std::to_string(g.lastRewardCredits) + u8" CRÉDITOS", 957, 42, 13, yellow);
+        line(147, 70, 1133, 70, 1, {.15f, .31f, .43f});
+        text(offerCount ? "ELIGE UNA MEJORA" : u8"EQUIPO AL MÁXIMO", 640, 91, 33, whiteC, true);
+        if (offerCount) {
+            const std::string shortcuts = offerCount == 1 ? "1" : "1-" + std::to_string(offerCount);
+            text("HAZ CLIC EN UNA TARJETA O PULSA " + shortcuts + ". ENTER ELIGE LA PRIMERA.",
+                 640, 147, 12, muted, true);
+        } else {
+            text(u8"TUS TRES MÓDULOS HAN ALCANZADO EL NIVEL " + std::to_string(Game3D::MaxModuleTier) + ".",
+                 640, 154, 14, green, true);
+        }
+        for (int i = 0; i < offerCount; ++i) {
+            const auto type = g.offers[i];
+            const int slot = g.moduleDestination(type);
+            const int current = g.modulePower(type);
+            const auto card = ui::upgradeCard(i, offerCount);
+            const Color accent = moduleColor(type);
+            const float x = card.x, y = card.y, middle = x + card.w * .5f;
+            panel(x, y, card.w, card.h, accent);
+            quad(x, y, card.w, 3, accent);
+            text("[" + std::to_string(i + 1) + "]", x + 19, y + 19, 13, whiteC);
+            text(current ? "SUBIR DE NIVEL" : "INSTALAR", x + 61, y + 21, 10, accent);
+            glow(middle, y + 91, 62, {accent.r, accent.g, accent.b, .15f});
+            circle(middle, y + 91, 31, {accent.r, accent.g, accent.b, .55f});
+            moduleIcon(type, middle, y + 91, accent);
+            text(Game3D::moduleName(type), middle, y + 139, 20, whiteC, true);
+            wrappedText(Game3D::moduleDescription(type), x + 23, y + 181, card.w - 46, 13, whiteC, 3);
+            line(x + 19, y + 255, x + card.w - 19, y + 255, 1, {.17f, .27f, .36f});
+            text("RANURA " + std::to_string(slot + 1), x + 20, y + 272, 11, muted);
+            const std::string level = current ? std::to_string(current) + " > " + std::to_string(current + 1) : "1";
+            text("NIVEL " + level, x + 148, y + 271, 12, accent);
+        }
+        const float loadoutY = offerCount ? 545.f : 330.f;
+        text("EQUIPO DE LA NAVE", 147, loadoutY - 28, 13, whiteC);
+        text(u8"CADA MÓDULO CONSERVA SU RANURA HASTA EL FINAL DE LA PARTIDA.",
+             590, loadoutY - 24, 10, muted);
+        equipmentSlots(g, loadoutY, true);
+        const auto button = ui::continueUpgrade;
+        panel(button.x, button.y, button.w, button.h, cyan, !offerCount);
+        text(offerCount ? "ESPACIO  /  SEGUIR SIN MEJORAR" : "ENTER O ESPACIO  /  CONTINUAR",
+             button.x + button.w / 2, button.y + 15, 14, whiteC, true);
     }else{
         // The central playfield stays free; telemetry remains at the edges.
         gradient(0,0,1280,83,{.007f,.015f,.03f,.97f},{.007f,.015f,.03f,.76f});
         quad(28,80,1224,1,{.2f,.51f,.65f,.35f});
         text("PUNTOS",30,18,10,muted);text(std::to_string(g.score),30,40,24,whiteC);
         if(g.multiplier>1)text("X"+std::to_string(g.multiplier),210,47,13,yellow);
-        const std::string stage=g.stage==Stage::Combat?"FORMACION HOSTIL":g.stage==Stage::Evasion?"CORREDOR DE ASTEROIDES":"ACORAZADO";
+        const std::string stage=g.stage==Stage::Combat?u8"FORMACIÓN HOSTIL":g.stage==Stage::Evasion?"CORREDOR DE ASTEROIDES":"ACORAZADO";
         text(g.rogueMode?"SECTOR "+std::to_string(g.level):"OLEADA "+std::to_string(g.wave),640,17,18,whiteC,true);
         text(stage,640,49,10,cyan,true);
         const char* weapons[]={"SIMPLE","DOBLE","TRIPLE","MISIL"};
-        text("CREDITOS  "+std::to_string(g.profile.credits),1000,19,11,yellow);
+        text(u8"CRÉDITOS  "+std::to_string(g.profile.credits),1000,19,11,yellow);
         text(g.stage==Stage::Evasion?"ESQUIVA / CABINA":"ARMA  "+std::string(weapons[std::clamp(int(g.weapon),0,3)]),1000,48,11,whiteC);
         if(g.stage==Stage::Boss){quad(420,92,440,6,{.19f,.065f,.10f});quad(420,92,440.f*std::max(0,g.bossHealth)/std::max(1,g.bossMaxHealth),6,red);}
         if(g.stage==Stage::Evasion)text("RESISTE  "+std::to_string(std::max(0,int(std::ceil(g.stageDuration-g.stageTime))))+" S",640,109,13,yellow,true);
@@ -277,36 +488,39 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
             for(int tick=1;tick<10;++tick)quad(42+37.6f*tick,658,1,12,{.006f,.018f,.025f,.5f});
             std::string label="CASCO ESTABLE";
             if(g.health<=0)label="CASCO DESTRUIDO";
-            else if(g.phase==Phase::Paused&&g.health<g.maxHealth)label="REGENERACION EN PAUSA";
+            else if(g.phase==Phase::Paused&&g.health<g.maxHealth)label=u8"REGENERACIÓN EN PAUSA";
             else if(regen){std::ostringstream rate;rate<<std::fixed<<std::setprecision(1)<<g.regenRate;label="REGENERANDO  +"+rate.str()+" VIDA/S";}
-            else if(g.health<g.maxHealth)label="REGENERACION EN  "+std::to_string(int(std::ceil(g.regenDelay)))+" S";
+            else if(g.health<g.maxHealth)label=u8"REGENERACIÓN EN  "+std::to_string(int(std::ceil(g.regenDelay)))+" S";
             text(label,42,681,8,regen?green:muted);
             equipmentSlots(g,634,false);
         }else{
             text("VIDAS  "+std::to_string(g.lives),30,662,13,cyan);
-            text("CAMPANA CLASICA",1020,662,10,muted);
+            text(u8"CAMPAÑA CLÁSICA",1020,662,10,muted);
         }
         text("WASD VOLAR   ESPACIO DISPARAR   1-4 ARMAS   P PAUSA",30,601,8,muted);
         const std::string special=g.specialCooldown<=0?"Q  MISIL LISTO":"Q  RECARGA "+std::to_string(int(std::ceil(g.specialCooldown)))+" S";
         text(g.stage==Stage::Evasion?"ARMAS EN ESPERA":special,1028,601,9,g.stage!=Stage::Evasion&&g.specialCooldown<=0?yellow:muted);
-        if(g.stageTime<1.6f&&g.phase==Phase::Playing&&g.stage!=Stage::Evasion)
-            text(g.stage==Stage::Boss?"SENAL DE GRAN AMENAZA":"CONTACTOS EN APROXIMACION",640,147,13,yellow,true);
+        if (g.stageTime < 2.5f && g.phase == Phase::Playing) {
+            const char* approach = g.stage == Stage::Evasion ? "BUSCA LOS HUECOS ENTRE LOS ASTEROIDES" :
+                g.stage == Stage::Boss ? u8"ACORAZADO EN APROXIMACIÓN" : u8"CONTACTOS EN APROXIMACIÓN";
+            text(approach,640,147,13,yellow,true);
+        }
         if(g.damageFlash>0&&g.phase==Phase::Playing){const Color damage{1,.17f,.24f,.75f*std::min(1.f,g.damageFlash/.35f)};
             quad(0,83,1280,5,damage);quad(0,714,1280,6,damage);quad(0,88,5,626,damage);quad(1275,88,5,626,damage);}
         if(g.phase==Phase::Paused||g.phase==Phase::Victory||g.phase==Phase::Defeat){
             quad(0,83,1280,637,{.001f,.004f,.012f,.78f});panel(280,170,720,380,g.phase==Phase::Defeat?red:cyan,true);
-            text(g.phase==Phase::Paused?"EN PAUSA":g.phase==Phase::Victory?"SECTOR LIBERADO":"INCURSION TERMINADA",640,208,28,g.phase==Phase::Defeat?red:whiteC,true);
+            text(g.phase==Phase::Paused?"EN PAUSA":g.phase==Phase::Victory?"SECTOR LIBERADO":u8"INCURSIÓN TERMINADA",640,208,28,g.phase==Phase::Defeat?red:whiteC,true);
             if(g.phase==Phase::Paused){
                 text("WASD / FLECHAS  VOLAR",640,274,14,whiteC,true);
-                text(g.stage==Stage::Evasion?"BUSCA LOS HUECOS. LAS ARMAS ESTAN EN ESPERA.":"ESPACIO DISPARAR   1-4 ARMAS   Q MISIL",640,314,11,muted,true);
+                text(g.stage==Stage::Evasion?u8"BUSCA LOS HUECOS. LAS ARMAS ESTÁN EN ESPERA.":"ESPACIO DISPARAR   1-4 ARMAS   Q MISIL",640,314,11,muted,true);
                 text("P  REANUDAR",640,383,20,cyan,true);
-                text("ESC  ABANDONAR Y VOLVER AL MENU",640,450,12,whiteC,true);
-                text("SE REINICIA EL EQUIPO. CONSERVAS TUS SKINS Y CREDITOS.",640,497,9,muted,true);
+                text(u8"ESC  ABANDONAR Y VOLVER AL MENÚ",640,450,12,whiteC,true);
+                text(u8"SE REINICIA EL EQUIPO. CONSERVAS TUS PINTURAS Y CRÉDITOS.",640,497,9,muted,true);
             }else{
                 text("SECTOR "+std::to_string(g.level)+"    PUNTOS "+std::to_string(g.score),640,282,17,whiteC,true);
                 text("BAJAS "+std::to_string(g.kills)+"    TIEMPO "+std::to_string(int(g.time))+" S",640,323,12,muted,true);
-                text("CREDITOS EN EL HANGAR  "+std::to_string(g.profile.credits),640,365,12,yellow,true);
-                text("R  NUEVA INCURSION",640,430,19,cyan,true);text("ESC  VOLVER A LA BASE",640,495,11,whiteC,true);
+                text(u8"CRÉDITOS EN EL HANGAR  "+std::to_string(g.profile.credits),640,365,12,yellow,true);
+                text(u8"R  NUEVA INCURSIÓN",640,430,19,cyan,true);text("ESC  VOLVER A LA BASE",640,495,11,whiteC,true);
             }
         }
     }

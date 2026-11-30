@@ -52,6 +52,8 @@ public:
     double gameAccumulator = 0;
     void ClearGameInput();
     void GameKeyDown(UINT key, UINT flags);
+    void GameCommand(UINT key);
+    bool GamePointer(CPoint point, bool activate);
     void GameTick();
     void SaveRogueProfile();
     unsigned savedProfileRevision = 0;

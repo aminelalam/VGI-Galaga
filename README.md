@@ -1,98 +1,85 @@
-# Galaga 3D — Rogue Sectors
+# Galaga 3D · Demo 2 del Control 2
 
-Versión final para Windows del proyecto VGI. Conserva las naves del 2D y el juego nativo en C++/MFC/OpenGL, con incursiones de dificultad creciente, mejoras entre sectores, skins y partículas.
+Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acompañarán hasta el final de la incursión. Esta segunda demo del proyecto VGI está hecha en C++ con MFC y OpenGL para Windows x64.
 
-![Menú con nuestras tres naves](Capturas_final/01-final-menu.png)
+**[Descargar la Demo 2 para Windows](https://github.com/aminelalam/VGI-Galaga/raw/refs/heads/demo/control-2/Demo2/Galaga3D-Demo2-Windows.zip)** · [Ver capturas](Capturas_final/README.md)
 
-## Descargar y jugar
+![Selector de Flecha, Delta y Doble Motor](Capturas_final/01-final-menu.png)
 
-Descarga el [paquete Windows](https://github.com/aminelalam/VGI-Galaga/raw/refs/heads/codex/galaga3d-final-roguelike/Version_final/Galaga3D-Final-Windows.zip), extrae la carpeta completa y abre **INICIAR.cmd** o **Galaga3D.exe**. Incluye los recursos y las bibliotecas de ejecución; no necesitas Visual Studio para jugar. Requiere Windows x64 y un controlador con OpenGL 3.3 o superior.
+## Jugar
 
-En la copia de código, ejecuta primero **build-demo.cmd**. Después puedes abrir **INICIAR.cmd**; el juego compilado queda en `dist/Galaga3D-Final`.
+1. Extrae la carpeta **Galaga3D-Demo2** del ZIP. Dentro encontrarás **INICIAR.cmd**, **Galaga3D.exe** y los recursos. Abre **INICIAR.cmd** o haz doble clic en el ejecutable.
+2. Haz clic en **Flecha**, **Delta** o **Doble Motor** y pulsa el botón de despegue. Con el teclado, elige la nave con las flechas izquierda y derecha o con **1**, **2** y **3**. Pulsa **Intro** para empezar.
+3. Vuela con **WASD** o las **flechas** y mantén **Espacio** para disparar. **Q** lanza el misil especial cuando ha terminado de recargarse.
 
-## La partida
+La nave se desplaza a izquierda y derecha y cambia de altura. Los disparos salen a su altura y avanzan hacia la formación. En cada ciclo encontrarás dos sectores de combate, un corredor de asteroides en primera persona y un jefe. Si lo derrotas, comienza otro ciclo más difícil. Las maniobras de aproximación y de órbita alrededor del jefe quedan para las pruebas posteriores al Control 2.
 
-Cada incursión empieza en el sector 1 sin módulos. Se alternan dos sectores de combate, un tramo de esquiva en primera persona y un jefe cada cuatro sectores. El ciclo continúa con mayor resistencia y presión enemiga, manteniendo límites en las velocidades y las cadencias.
+## Las tres ranuras
 
-Al superar un sector ganas créditos y eliges una de tres mejoras. Tienes **tres ranuras de equipo**: un módulo repetido aumenta de nivel, hasta cinco; uno nuevo ocupa una ranura libre o sustituye la que hayas seleccionado. Puedes continuar conservando tu equipo si ninguna oferta te interesa. Hay módulos de daño, cadencia, regeneración, casco, armadura, motor y misiles.
+Al superar un sector cobras los créditos y eliges una mejora. Si instalas el **escudo**, ocupará la primera ranura libre y permanecerá ahí durante esa partida. Al volver a elegirlo subirá un nivel y bloqueará otro 9 % del daño entrante. Un escudo de nivel 5 absorbe el 45 %.
 
-La **barra de vida empieza en 100**. Tras cinco segundos sin recibir daño, recuperas **2 puntos por segundo**. El módulo de regeneración añade 1,1 puntos por segundo por nivel; el casco aumenta la vida máxima y la armadura reduce el daño. Un impacto interrumpe la regeneración y activa una protección breve. Con la vida a cero termina la incursión.
+Con las tres ranuras ocupadas solo aparecen módulos que ya llevas y que aún puedes mejorar. Si dos han alcanzado el nivel 5, verás una sola carta. Cuando los tres estén al máximo, cobrarás los créditos y podrás continuar directamente. Puedes pasar de cualquier oferta para guardar las ranuras libres para otro módulo.
 
-Al perder, los módulos se reinician. Conservas los créditos, las skins desbloqueadas, la apariencia elegida para cada nave y tus récords. La partida activa no se guarda para continuarla después de cerrar.
+![Pantalla de recompensas con las cartas y el equipo ya instalado](Capturas_final/20-upgrade-2.png)
 
-## Hangar y Orbital Slots
+| Módulo | Qué añade cada nivel |
+| --- | --- |
+| Potencia | 1 punto de daño por proyectil. |
+| Cadencia | Un 16 % de la frecuencia de disparo base. |
+| Regeneración | 1,1 puntos de vida por segundo. Empieza a curarte tras cinco segundos sin recibir daño. |
+| Casco | 25 puntos de vida máxima y 25 de reparación al elegirlo. |
+| Escudo | Una reducción de 9 puntos porcentuales sobre el daño del impacto. |
+| Motor | Un 8 % de la velocidad de vuelo base. |
+| Misiles | 2 puntos de daño por misil y menos tiempo de recarga del misil especial. |
 
-Las tres naves tienen **nueve apariencias**, incluida la original. Las skins cambian la pintura, las franjas y el brillo de contorno; conservan las estadísticas y la geometría.
-
-**Orbital Slots** cuesta 60 créditos del juego por giro. Muestra tres rodillos y puede entregar una skin o créditos; una skin repetida se compensa con créditos. Mientras queden apariencias por conseguir, se garantiza una nueva en un máximo de tres giros. El perfil nuevo empieza con 120 créditos. Los créditos se consiguen jugando y no hay compras con dinero real.
-
-El progreso se guarda automáticamente en `%LOCALAPPDATA%/VGI/Galaga3D-Rogue/profile.v1`. El archivo lleva comprobación de integridad y se escribe mediante sustitución atómica. Si está dañado, el juego vuelve a los valores iniciales.
-
-![Hangar y apariencia equipada](Capturas_final/11-hangar-equipped.png)
+Empiezas con 100 puntos de vida y una regeneración base de 2 puntos por segundo. Si caes, termina la incursión. Las mejoras pertenecen a esa nave durante esa partida. El perfil conserva créditos, récords y pinturas para la próxima.
 
 ## Controles
 
-| Pantalla | Acción | Tecla |
+| Pantalla | Acción | Control |
 | --- | --- | --- |
-| Menú o hangar | Elegir Flecha, Delta o Doble Motor | 1 / 2 / 3 |
-| Menú o hangar | Empezar una incursión | Enter |
-| Menú | Abrir el hangar | H |
-| Menú o hangar | Abrir Orbital Slots | T |
-| Hangar | Recorrer skins desbloqueadas | Q / E |
-| Slots | Girar | Enter / Espacio |
-| Slots | Ir al hangar tras el giro | H |
-| Hangar o slots | Volver | Esc, al terminar la animación |
-| Partida | Moverse en horizontal y subir o bajar | WASD / flechas |
-| Partida | Disparar | Espacio |
-| Partida | Elegir arma simple, doble, triple o misil | 1 / 2 / 3 / 4 |
-| Partida | Misil especial | Q |
-| Partida | Pausar | P / Esc |
-| Pausa | Continuar / abandonar al menú | P / Esc |
-| Mejoras | Elegir una oferta | 1 / 2 / 3; Enter elige la primera |
-| Mejoras | Seleccionar ranura que se sustituirá | Z / X / C |
-| Mejoras | Continuar conservando el equipo | Espacio |
-| Resultados | Nueva incursión | R / Enter |
-| General | Silenciar / activar audio | M |
-| General | Ver la triangulación | F2 |
-| General | Acceder al entorno docente | F10 |
+| Selector y hangar | Cambiar de nave | Clic en la nave o en las flechas del hangar, ← / →, A / D o 1 / 2 / 3 |
+| Selector y hangar | Empezar | Botón de despegue o Intro |
+| Selector | Abrir el hangar | Clic o H |
+| Selector y hangar | Abrir el sorteo de pinturas | Clic o T |
+| Hangar | Equipar una pintura desbloqueada | Clic en la pintura o Q / E para recorrerlas |
+| Sorteo | Girar | Clic, Intro o Espacio |
+| Sorteo | Ir al hangar tras el giro | Clic o H |
+| Hangar y sorteo | Volver | Clic o Esc, una vez parado el sorteo |
+| En vuelo | Moverse y cambiar de altura | WASD o flechas |
+| En combate | Disparar / lanzar el misil especial | Espacio / Q |
+| En combate | Disparo simple, doble, triple o misil | 1 / 2 / 3 / 4 |
+| Mejoras | Elegir una carta visible | Clic o el número de la carta. Intro elige la primera |
+| Mejoras | Pasar sin instalar o continuar con el equipo al máximo | Botón de continuar o Espacio. Intro también continúa si se han agotado las mejoras |
+| En vuelo | Pausar | P o Esc |
+| En pausa | Reanudar / volver al menú | P / Esc |
+| Tras la derrota | Nueva incursión / volver al menú | R o Intro / Esc |
+| General | Silenciar o activar el audio | M |
+| General | Ver la triangulación de las mallas | F2 |
+| General | Cambiar al entorno docente | F10, con OpenGL 4.6 disponible |
 
-## Las naves del 2D en el 3D
+### Hangar y pinturas
 
-La base es nuestra adaptación del [Galaga3D anterior de Releases](https://github.com/aminelalam/VGI-Galaga/releases/tag/comparativa-2026-11-12), cuyo commit de origen es `cc3ced65878d21a25af445dcc3eb670e831aa792`. Conserva las mallas exactas utilizadas para generar las naves del 2D: proa hacia +Y, grosor en Z y escala uniforme 0,75 para encajarlas en el corredor 3D.
+Las tres naves conservan las mallas de la versión 2D. Comparten las estadísticas de vuelo. Puedes guardar una pintura distinta para cada nave. El sorteo orbital cuesta 60 créditos por giro y el perfil empieza con 120. Una pintura repetida se convierte en créditos. Mientras sigan quedando pinturas por desbloquear, obtendrás una nueva en un máximo de tres giros.
 
-| Nave | Geometría | Forma original conservada |
-| --- | --- | --- |
-| Flecha | 92 triángulos, 6 piezas | Cuerpo azul y alas blancas |
-| Delta | 94 triángulos, 7 piezas | Silueta triangular roja |
-| Doble Motor | 114 triángulos, 7 piezas | Cuerpo verde y dos barquillas |
+El juego guarda el perfil en `%LOCALAPPDATA%\VGI\Galaga3D-Rogue\profile.v1`. Así conserva los créditos y las pinturas al actualizar la demo. Una incursión nueva empieza en el primer sector.
 
-La fuente editable está en `Recursos_Galaga3D/blender/Naves_2D_fuente.blend`; el exportador es `Recursos_Galaga3D/scripts/exportar_naves_2d.py`. El manifiesto `Recursos_Galaga3D/modelos/procedencia_naves_2d.json` recoge hashes y comprobaciones de piezas cerradas, normales y vértices.
+## Compilar desde el código fuente
 
-Se mantienen los OBJ/MTL, VAO/VBO/EBO, materiales, perspectiva y prueba de profundidad. Las trayectorias de entrada, picado y retorno usan Bézier; las colisiones recorren los segmentos de movimiento en XYZ. Las partículas añaden estelas, impactos, explosiones, anillos y regeneración, con un límite de 768 puntos y una pasada adicional. Las mallas estáticas se suben una vez a la GPU.
+Para jugar basta con el paquete de Windows x64. Para compilar el proyecto necesitas Visual Studio 2022 o 2026, C++ de escritorio, MFC y el SDK de Windows.
 
-## Capturas y comprobaciones
-
-La [galería final](Capturas_final/README.md) muestra menú, skins, rodillos, vida, mejoras, esquiva y jefes. Distingue las partidas recorridas con entradas normales de los estados preparados para revisar un efecto visual. Las capturas de la adaptación anterior siguen en `Capturas/`.
-
-`build-demo.cmd` compila, ejecuta las pruebas de lógica y verifica el render OpenGL real. La comprobación gráfica recorre doce sectores con movimiento, disparos y elección de mejoras, prueba los controles MFC, contrasta las nueve skins sobre los píxeles de la nave y comprueba guardado, daño, regeneración, pausa y reinicio. El informe acompaña a las capturas. Es una verificación automática; no sustituye las pruebas con personas ni permite asegurar el mismo rendimiento en otros equipos.
-
-## Compilar y estructura
-
-Necesitas Windows x64 y Visual Studio 2022 o 2026 con C++ de escritorio, MFC y Windows SDK. Ejecuta `build-demo.cmd`. El script detecta el toolset instalado y usa la GPU del equipo. Para preparar la alternativa por software en un equipo sin controlador compatible:
+Desde la raíz del repositorio, ejecuta `build-demo.cmd`. Compila en Release x64, ejecuta las pruebas de simulación y recorre doce sectores en el verificador gráfico. Al terminar encontrarás el juego listo en `dist/Galaga3D-Demo2/`. La configuración predeterminada usa un controlador OpenGL 3.3 o superior. Para preparar la misma demo con Mesa por software, ejecuta este comando desde el repositorio.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build-demo.ps1 -Verify -Package -SoftwareRenderer
+.\build-demo.cmd -Verify -Package -SoftwareRenderer
 ```
 
-La primera descarga de Mesa necesita conexión. La solución es `Entrega_Amin_VGI/entornsGrafics/Galaga3D.sln`.
+El script descarga Mesa la primera vez que lo necesita. Para comprimir la carpeta jugable y crear su archivo SHA256, ejecuta lo siguiente.
 
-Después de compilar, `powershell -ExecutionPolicy Bypass -File scripts/package-final.ps1` genera el ZIP en `dist/` y su SHA256, excluyendo registros y archivos de prueba.
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-final.ps1 -PublishCopy
+```
 
-- `Game3D`: simulación, sectores, vida, mejoras y premios.
-- `GameView3D`: entrada, pausa, audio y guardado del perfil.
-- `Renderer3D`, `Mesh3D` y shaders: mallas, iluminación y skins.
-- `ParticleRenderer`: partículas con pool limitado.
-- `Renderer2D`: menús y HUD adaptados a 16:9 y 4:3.
-- `RogueProfileStorage`: persistencia; `DemoVerification` y `tests/Game3DTests.cpp`: comprobaciones.
+El ZIP y su suma de comprobación se generan en `dist/`. La opción `-PublishCopy` los copia también en `Demo2/` para su distribución en GitHub. La simulación y las reglas de equipo están en `Game3D.cpp`, la entrada en `GameView3D.cpp` y el dibujo en `Renderer2D.cpp` y `Renderer3D.cpp`. La solución de Visual Studio está en `Entrega_Amin_VGI/entornsGrafics/Galaga3D.sln`.
 
-El entorno docente sigue disponible mediante F10. Los documentos anteriores de `Actes/` describen la discusión de aquella fase. La implementación y su verificación se han preparado con asistencia de Codex.
+La nebulosa del fondo se creó con ImageGen para esta demo. Las naves, los asteroides y los proyectiles se dibujan en 3D durante la partida. El proyecto y sus pruebas se han preparado con asistencia de Codex. El [informe de verificación](Capturas_final/render-report.txt) identifica el controlador y las escenas que comprobó el ejecutable.

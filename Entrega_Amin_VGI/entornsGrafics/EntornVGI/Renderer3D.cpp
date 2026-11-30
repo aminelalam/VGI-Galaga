@@ -162,8 +162,10 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
         const glm::vec4 starTint(glm::mix(glm::vec3(.75f,.86f,1.f),accent,.28f),1);
         instance(models.stars,transform({0,-travel,0}),starTint,1.f);
         instance(models.stars,transform({0,165.f-travel,0}),starTint,1.f);
-        const glm::vec3 sceneryTint=glm::mix(glm::vec3(.78f,.84f,1.f),accent,.24f);
-        instance(models.scenery,glm::mat4(1),glm::vec4(sceneryTint,1),g.rogueMode?.12f:.04f);
+        // Los materiales del planeta y la estación son oscuros. El relleno
+        // deja visibles los relieves laterales incluso en un proyector.
+        const auto sceneryTint = glm::vec3(1.65f, 2.f, 2.15f) * glm::mix(glm::vec3(1.f), accent, .15f);
+        instance(models.scenery, glm::mat4(1), glm::vec4(sceneryTint, 1), .3f);
         for(const auto& e:g.enemies)if(e.alive&&e.timer>=0){
             auto model=transform({e.pos.x,e.pos.y,e.z});
             const glm::vec3 velocity(e.velocityX,e.velocityY,e.velocityZ);

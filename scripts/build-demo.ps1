@@ -42,14 +42,23 @@ if ($Verify) {
     if (Select-String -LiteralPath $report -Pattern '^FAIL ' -Quiet) { throw 'La comprobacion grafica ha detectado un error.' }
 }
 if ($Package) {
-    $destination = Join-Path $repo 'dist\Galaga3D-Final'
+    function Copy-AssetTree([string]$SourceFolder, [string]$TargetFolder) {
+        # Un destino por fichero evita anidar la carpeta de recursos al recompilar.
+        foreach ($file in Get-ChildItem -LiteralPath $SourceFolder -File -Recurse) {
+            $relative = $file.FullName.Substring($SourceFolder.Length + 1)
+            $target = Join-Path $TargetFolder $relative
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+            Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+        }
+    }
+    $destination = Join-Path $repo 'dist\Galaga3D-Demo2'
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
     Copy-Item -LiteralPath $executable -Destination $destination -Force
     $packagedMesa = Join-Path $destination 'opengl32.dll'
     if ($SoftwareRenderer) { Copy-Item -LiteralPath $mesaRuntime -Destination $destination -Force }
     elseif (Test-Path -LiteralPath $packagedMesa) { Remove-Item -LiteralPath $packagedMesa -Force }
     foreach ($folder in @('Recursos_Galaga3D','shaders','textures')) {
-        Copy-Item -LiteralPath (Join-Path $binary $folder) -Destination $destination -Recurse -Force
+        Copy-AssetTree (Join-Path $binary $folder) (Join-Path $destination $folder)
     }
     # App-local redistribution of the VS runtime; no system installation needed.
     $redist = Get-ChildItem -LiteralPath (Join-Path $installation 'VC\Redist\MSVC') -Directory |
@@ -71,11 +80,23 @@ if ($Package) {
     if ($SoftwareRenderer) {
         $mesaLicenses = Join-Path $licenses 'Mesa'
         New-Item -ItemType Directory -Path $mesaLicenses -Force | Out-Null
-        Get-ChildItem -LiteralPath (Join-Path $source 'third_party\mesa\licenses') | Copy-Item -Destination $mesaLicenses -Recurse -Force
+        Copy-AssetTree (Join-Path $source 'third_party\mesa\licenses') $mesaLicenses
         Copy-Item -LiteralPath (Join-Path $source 'third_party\mesa\README.md') -Destination (Join-Path $licenses 'MESA-ORIGEN.md') -Force
     }
     Copy-Item -LiteralPath (Join-Path $repo 'README.md') -Destination (Join-Path $destination 'LEEME.md') -Force
-    Copy-Item -LiteralPath (Join-Path $repo 'Capturas_final') -Destination $destination -Recurse -Force
+    $gallery = Join-Path $repo 'Capturas_final'
+    $galleryTarget = Join-Path $destination 'Capturas_final'
+    [void][IO.Directory]::CreateDirectory($galleryTarget)
+    $galleryReadme = Join-Path $gallery 'README.md'
+    Copy-Item -LiteralPath $galleryReadme -Destination $galleryTarget -Force
+    # El indice identifica las vistas que se distribuyen. Si acabamos de verificar
+    # el juego, usamos los PNG de ese ejecutable aunque el repositorio tenga otros.
+    $captureSource = if ($Verify) { Join-Path $binary 'verification' } else { $gallery }
+    $links = [regex]::Matches([IO.File]::ReadAllText($galleryReadme), '\]\(([-a-zA-Z0-9_.]+\.png)\)')
+    foreach ($image in ($links | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)) {
+        Copy-Item -LiteralPath (Join-Path $captureSource $image) -Destination $galleryTarget -Force
+    }
+    Copy-Item -LiteralPath (Join-Path $captureSource 'render-report.txt') -Destination $galleryTarget -Force
     Copy-Item -LiteralPath (Join-Path $repo 'INICIAR.cmd') -Destination $destination -Force
     Write-Output "Demo lista: $destination\Galaga3D.exe"
 }

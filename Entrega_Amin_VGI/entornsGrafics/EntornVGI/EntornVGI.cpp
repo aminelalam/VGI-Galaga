@@ -142,12 +142,13 @@ BOOL CEntornVGIApp::InitInstance()
 	AddDocTemplate(pDocTemplate);
 
 	// Crear ventana de marco principal MDI
+    EnableLoadWindowPlacement(FALSE);
 	startup << "Creating frame" << std::endl;
     CMainFrame* pMainFrame = new CMainFrame;
 	if (!pMainFrame || !pMainFrame->LoadFrame(IDR_MAINFRAME))
 	{
 		startup << "LoadFrame failed, Win32 error " << GetLastError() << std::endl;
-		delete pMainFrame;
+        // Si falla la creación, MFC libera el marco en PostNcDestroy.
 		return FALSE;
 	}
 	m_pMainWnd = pMainFrame;
@@ -180,8 +181,21 @@ BOOL CEntornVGIApp::InitInstance()
     }
     pMainFrame->SetTitle(L"Galaga 3D - Rogue Sectors");
     if(auto child=pMainFrame->MDIGetActive())if(auto doc=child->GetActiveDocument())doc->SetTitle(L"Galaga 3D - Rogue Sectors");
-    pMainFrame->ShowWindow(m_nCmdShow);
-    pMainFrame->SetWindowPos(nullptr,0,0,1320,840,SWP_NOMOVE|SWP_NOZORDER);
+    // Un proyector de 1366 x 768 no tiene espacio para la ventana de sobremesa.
+    // Ajustamos el primer encuadre al monitor donde Windows ha abierto el juego.
+    MONITORINFO monitor{sizeof(MONITORINFO)};
+    int showMode = m_nCmdShow;
+    if (GetMonitorInfo(MonitorFromWindow(pMainFrame->GetSafeHwnd(), MONITOR_DEFAULTTONEAREST), &monitor)) {
+        const CRect work(monitor.rcWork);
+        const int width = 1320, height = 840;
+        if (work.Width() >= width && work.Height() >= height) {
+            pMainFrame->SetWindowPos(nullptr, work.left + (work.Width() - width) / 2,
+                work.top + (work.Height() - height) / 2, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+        } else if (showMode == SW_SHOWNORMAL || showMode == SW_SHOWDEFAULT || showMode == SW_SHOW) {
+            showMode = SW_SHOWMAXIMIZED;
+        }
+    }
+    pMainFrame->ShowWindow(showMode);
     if(auto child=pMainFrame->MDIGetActive()){child->MDIMaximize();if(auto view=child->GetActiveView())view->SetFocus();}
 	pMainFrame->UpdateWindow();
 
@@ -283,6 +297,18 @@ void CEntornVGIApp::OnAppAbout()
 }
 
 // Métodos para cargar o guardar personalizaciones de CEntornVGIApp
+
+// F10 usa los paneles creados para esta versión. Al arrancar otra sesión,
+// MFC puede recuperar menús y atajos, pero no una disposición antigua de paneles.
+BOOL CEntornVGIApp::LoadState(LPCTSTR section, CFrameImpl*)
+{
+    return CWinAppEx::LoadState(section, static_cast<CFrameImpl*>(nullptr));
+}
+
+BOOL CEntornVGIApp::SaveState(LPCTSTR section, CFrameImpl*)
+{
+    return CWinAppEx::SaveState(section, static_cast<CFrameImpl*>(nullptr));
+}
 
 void CEntornVGIApp::PreLoadState()
 {

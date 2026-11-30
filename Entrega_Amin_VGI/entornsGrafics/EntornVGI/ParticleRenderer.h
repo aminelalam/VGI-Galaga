@@ -168,6 +168,19 @@ private:
         }
         const bool alive = game.rogueMode ? game.health>0 : game.lives>0;
         if (alive && game.respawn<=0) {
+            // El destello nace en el casco al absorber parte de un impacto. Se dibuja
+            // durante el mismo intervalo que el golpe y no modifica la colisión.
+            if (game.stage != Stage::Evasion && game.damageFlash > 0 &&
+                game.modulePower(ModuleType::Armour) > 0) {
+                const float remaining = std::clamp(game.damageFlash / .35f, 0.f, 1.f);
+                const float radius = .85f + (1.f - remaining) * .55f;
+                for (int i = 0; i < 48; ++i) {
+                    const float angle = i * 6.2831853f / 48.f;
+                    add({game.player.x + radius * std::cos(angle), game.player.y,
+                         game.playerZ + radius * .69f * std::sin(angle)},
+                        {.50f,.74f,1.f}, remaining * .95f, .23f);
+                }
+            }
             const float separation = game.selectedShip==2?.42f:game.selectedShip==1?.26f:.28f;
             for (float side : {-1.f,1.f}) for (int i=0;i<24;++i) {
                 const float age = float(i)/24.f;

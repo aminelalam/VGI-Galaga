@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "EntornVGIDoc.h"
 #include "EntornVGIView.h"
+#include "DemoMenuLayout.h"
 #include "RogueProfileStorage.h"
 #include <algorithm>
 #include <chrono>
@@ -104,7 +105,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
         if(!gameRendererReady)throw std::runtime_error("renderer not initialized");
         wglMakeCurrent(m_pDC->GetSafeHdc(),m_hRC);
         report<<"OpenGL: "<<glGetString(GL_VERSION)<<"\nRenderer: "<<glGetString(GL_RENDERER)<<"\n";
-        report<<"Scope: final roguelike, real OpenGL render and MFC handlers; fixture captures are labelled.\n";
+        report<<"Scope: Control 2 demo, OpenGL frames and MFC input; prepared gameplay states are labelled.\n";
         if(!gameRenderer.verifyGpu(report))throw std::runtime_error("invalid static GPU model buffers");
         const auto uploads=gameRenderer.uploadCount();
         glGenFramebuffers(1,&fbo);glGenTextures(1,&color);glGenRenderbuffers(1,&depth);
@@ -144,6 +145,33 @@ bool CEntornVGIView::VerifyDemoRendering() {
             return hash(data);
         };
         auto key=[&](UINT code){GameKeyDown(code,0);OnKeyUp(code,1,0);};
+        // La demo arranca con un diseño fijo. F10 debe seguir abriendo los
+        // paneles docentes, incluso al omitir la disposición guardada por MFC.
+        if (GLEW_VERSION_4_6) {
+            MSG toggle{};
+            toggle.hwnd = GetSafeHwnd();
+            toggle.wParam = VK_F10;
+            auto pressF10 = [&] {
+                toggle.message = WM_SYSKEYDOWN;
+                PreTranslateMessage(&toggle);
+                toggle.message = WM_SYSKEYUP;
+                PreTranslateMessage(&toggle);
+            };
+            pressF10();
+            if (demoMode) throw std::runtime_error("F10 did not open the teaching view");
+            pressF10();
+            if (!demoMode) throw std::runtime_error("F10 did not restore the game");
+            report << "PASS F10 opens the teaching layout and returns to the demo\n";
+        }
+        auto clickHud = [&](float x, float y) {
+            CRect client;
+            GetClientRect(&client);
+            const auto view = ui::fitViewport(client.Width(), client.Height());
+            const int top = client.Height() - view.bottom - view.height;
+            CPoint point(view.left + int(x * view.width / 1280), top + int(y * view.height / 720));
+            OnLButtonDown(MK_LBUTTON, point);
+            OnLButtonUp(0, point);
+        };
         AfxGetMainWnd()->SendMessage(WM_COMMAND,ID_FILE_NEW);
         int documentCount=0;
         POSITION templates=AfxGetApp()->GetFirstDocTemplatePosition();
@@ -155,6 +183,31 @@ bool CEntornVGIView::VerifyDemoRendering() {
         if(documentCount!=1)throw std::runtime_error("New created a second independent game profile");
         report<<"PASS MFC New reuses the single game document\n";
         game=Game3D{};ClearGameInput();capture("01-final-menu");
+        key(VK_LEFT);
+        if (game.selectedShip != 2) throw std::runtime_error("left did not wrap to Doble Motor");
+        key('D');
+        if (game.selectedShip != 0) throw std::runtime_error("D did not wrap to Flecha");
+        clickHud(640, 360);
+        if (game.phase != Phase::Menu || game.selectedShip != 1)
+            throw std::runtime_error("clicking Delta should only select the ship");
+        clickHud(640, 573);
+        if (game.phase != Phase::Playing || game.selectedShip != 1)
+            throw std::runtime_error("the launch button did not start with Delta");
+        key('P');key(VK_ESCAPE);
+        clickHud(390, 635);
+        if (game.phase != Phase::Hangar) throw std::runtime_error("hangar button did not open the hangar");
+        clickHud(570, 203);
+        if (game.selectedShip != 2) throw std::runtime_error("hangar arrow did not switch ship");
+        clickHud(930, 262);
+        if (game.currentSkin() != 0) throw std::runtime_error("clicked a locked paint");
+        game.profile.unlockedSkins |= 1u << 1;
+        clickHud(930, 262);
+        if (game.currentSkin() != 1 || game.profile.selectedSkins[1] != 0)
+            throw std::runtime_error("paint click did not equip only the selected ship");
+        clickHud(370, 663);
+        if (game.phase != Phase::Menu) throw std::runtime_error("hangar back button failed");
+        report<<"PASS keyboard and mouse ship selection, separate launch, hangar arrows and paint clicks\n";
+        game=Game3D{};ClearGameInput();
         key('2');if(game.selectedShip!=1)throw std::runtime_error("ship selection failed");
         capture("02-menu-delta");key('3');capture("03-menu-doble-motor");
         key('H');if(game.phase!=Phase::Hangar)throw std::runtime_error("hangar hotkey failed");
@@ -222,15 +275,16 @@ bool CEntornVGIView::VerifyDemoRendering() {
             if(game.phase==Phase::Upgrade) {
                 if(capturedUpgrades<3)capture("20-upgrade-"+std::to_string(capturedUpgrades+1));
                 ++capturedUpgrades;
-                int choice=0,best=-100;
+                int choice=-1,best=-100;
                 for(int option=0;option<3;++option) {
                     const auto type=game.offers[option];
+                    if (type == ModuleType::None) continue;
                     const int owned=game.modulePower(type);
                     const int rank=owned>0?100-owned: type==ModuleType::Damage?60:type==ModuleType::FireRate?50:type==ModuleType::Regen?40:20;
                     if(rank>best){best=rank;choice=option;}
                 }
                 const int previousLevel=game.level;
-                key('C');key('1'+choice);
+                key(choice < 0 ? VK_RETURN : '1' + choice);
                 if(game.phase!=Phase::Playing||game.level!=previousLevel+1)
                     throw std::runtime_error("MFC upgrade selection failed");
                 continue;
@@ -247,8 +301,22 @@ bool CEntornVGIView::VerifyDemoRendering() {
         if(game.level<13)throw std::runtime_error("ordinary-input roguelike pilot did not complete three full cycles");
         report<<"PASS natural roguelike: 12 sectors, three bosses, evasion and MFC upgrade choices\n";
 
-        // Prepared draft tests the actual Space handler without changing the natural pilot above.
-        game.phase=Phase::Upgrade;game.offers={ModuleType::Damage,ModuleType::Regen,ModuleType::Hull};
+        // Dejamos caer la última formación para que el propio juego genere los premios.
+        // Así se ve la misma pantalla que alcanzaría un jugador con ese equipo.
+        origin = "fixture: equipped modules at the end of a formation";
+        auto finishWithEquipment = [&](int shieldLevel, int engineLevel) {
+            game.startRun(0x730u);
+            game.equipment = {{{ModuleType::Armour, shieldLevel},
+                               {ModuleType::Damage, Game3D::MaxModuleTier},
+                               {ModuleType::Engine, engineLevel}}};
+            for (auto& enemy : game.enemies) enemy.alive = false;
+            game.update({});
+            if (game.phase != Phase::Upgrade) throw std::runtime_error("fixture did not reach upgrade screen");
+        };
+        finishWithEquipment(2, 4);
+        if (game.offers[1] == ModuleType::None || game.offers[2] != ModuleType::None)
+            throw std::runtime_error("expected two available upgrades");
+        capture("22-two-equipped-offers");
         const int keptLevel=game.level,keptCredits=game.profile.credits;
         const float keptHealth=game.health;
         const auto keptEquipment=game.equipment;
@@ -259,6 +327,33 @@ bool CEntornVGIView::VerifyDemoRendering() {
             if(game.equipment[slot].type!=keptEquipment[slot].type||game.equipment[slot].tier!=keptEquipment[slot].tier)
                 throw std::runtime_error("Space replaced an equipped module");
         report<<"PASS MFC draft Space: preserves health, credits and three equipment slots\n";
+
+        finishWithEquipment(Game3D::MaxModuleTier - 1, Game3D::MaxModuleTier);
+        if (game.offers[0] != ModuleType::Armour || game.offers[1] != ModuleType::None)
+            throw std::runtime_error("only the installed shield should be offered");
+        capture("23-last-shield-upgrade");
+        key('3');
+        key('X');
+        if (game.phase != Phase::Upgrade || game.equipment[0].tier != Game3D::MaxModuleTier - 1)
+            throw std::runtime_error("an unavailable shortcut altered the loadout");
+        const auto card = ui::upgradeCard(0, 1);
+        clickHud(card.x + card.w / 2, card.y + card.h / 2);
+        if (game.phase != Phase::Playing || game.equipment[0].type != ModuleType::Armour ||
+            game.equipment[0].tier != Game3D::MaxModuleTier || game.equipment[1].type != ModuleType::Damage ||
+            game.equipment[2].type != ModuleType::Engine)
+            throw std::runtime_error("click did not upgrade the shield in its original slot");
+
+        finishWithEquipment(Game3D::MaxModuleTier, Game3D::MaxModuleTier);
+        if (std::any_of(game.offers.begin(), game.offers.end(), [](ModuleType type) { return type != ModuleType::None; }))
+            throw std::runtime_error("maxed equipment still offers a card");
+        capture("24-maxed-equipment");
+        clickHud(card.x + card.w / 2, card.y + card.h / 2);
+        if (game.phase != Phase::Upgrade) throw std::runtime_error("click selected an invisible card");
+        const int currentLevel = game.level;
+        key(VK_RETURN);
+        if (game.phase != Phase::Playing || game.level != currentLevel + 1)
+            throw std::runtime_error("Enter did not continue with maxed equipment");
+        report << "PASS permanent slots: two, one and zero visible choices; shield stays fitted; Enter continues\n";
 
         origin="ordinary-input combat after starting a fresh run";
         game.startRun(0xAAu);game.selectWeapon(2);

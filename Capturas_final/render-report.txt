@@ -1,6 +1,6 @@
 OpenGL: 4.6.0 Core Profile Context 25.20.42.11.260129
 Renderer: AMD Radeon(TM) 840M Graphics
-Scope: final roguelike, real OpenGL render and MFC handlers; fixture captures are labelled.
+Scope: Control 2 demo, OpenGL frames and MFC input; prepared gameplay states are labelled.
 PASS 3D GPU meshes: 15 static uploads, 25204 triangles; static VBO/EBO, VAO attributes 0/1/2/3/4; model/view/projection uniforms active
 PASS particle pool: 0 / 768 points; one dynamic VBO pass; additive blending and depth-tested halos
 PASS GL-6 shader term ambient
@@ -9,8 +9,10 @@ PASS GL-6 shader term unlit back
 PASS GL-6 shader term Phong reflection
 PASS GL-6 shader term emissive
 PASS GL-6 shader term additive terms
+PASS F10 opens the teaching layout and returns to the demo
 PASS MFC New reuses the single game document
 PASS 01-final-menu 1280x720; 35296 depth pixels; origin=fixture: prepared presentation state
+PASS keyboard and mouse ship selection, separate launch, hangar arrows and paint clicks
 PASS 02-menu-delta 1280x720; 35309 depth pixels; origin=fixture: prepared presentation state
 PASS 03-menu-doble-motor 1280x720; 35916 depth pixels; origin=fixture: prepared presentation state
 PASS 04-hangar-original 1280x720; 52722 depth pixels; origin=fixture: prepared presentation state
@@ -51,14 +53,18 @@ PASS 21-level-11 1280x720; 275754 depth pixels; origin=natural roguelike pilot: 
 PASS 21-level-12 1280x720; 162609 depth pixels; origin=natural roguelike pilot: ordinary movement, fire, weapons and draft choices
 Natural roguelike progress: level=13 health=100 kills=99 credits=1695 drafts=12
 PASS natural roguelike: 12 sectors, three bosses, evasion and MFC upgrade choices
+PASS 22-two-equipped-offers 1280x720; 147262 depth pixels; origin=fixture: equipped modules at the end of a formation
 PASS MFC draft Space: preserves health, credits and three equipment slots
+PASS 23-last-shield-upgrade 1280x720; 147262 depth pixels; origin=fixture: equipped modules at the end of a formation
+PASS 24-maxed-equipment 1280x720; 147262 depth pixels; origin=fixture: equipped modules at the end of a formation
+PASS permanent slots: two, one and zero visible choices; shield stays fitted; Enter continues
 PASS 30-final-combat 1280x720; 140480 depth pixels; origin=ordinary-input combat after starting a fresh run
 PASS 31-final-combat-4x3 1024x768; 89936 depth pixels; origin=ordinary-input combat after starting a fresh run
 PASS 32-original-geometry 1280x720; 162038 depth pixels; origin=fixture: original model geometry gallery
 PASS 33-original-geometry-side 1280x720; 107940 depth pixels; origin=fixture: original model geometry gallery
 PASS profile persistence roundtrip and corrupt-save fallback; production profile untouched
 PASS 34-natural-defeat 1280x720; 155562 depth pixels; origin=natural idle run: no injected damage or defeat state
-Average render (60 frames, 1280x720): 1.13088 ms
+Average render (60 frames, 1280x720): 0.624788 ms
 PASS 3D GPU meshes: 15 static uploads, 25204 triangles; static VBO/EBO, VAO attributes 0/1/2/3/4; model/view/projection uniforms active
 PASS particle pool: 144 / 768 points; one dynamic VBO pass; additive blending and depth-tested halos
 PASS MFC controls: ships, hangar, slots, start, pause, focus, menu and restart

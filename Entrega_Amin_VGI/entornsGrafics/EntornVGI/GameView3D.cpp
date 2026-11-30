@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "EntornVGIDoc.h"
 #include "EntornVGIView.h"
+#include "DemoMenuLayout.h"
 
 namespace {
 std::uint32_t nextRunSeed() {
@@ -41,15 +42,18 @@ void CEntornVGIView::OnKillFocus(CWnd* next) {
     Invalidate(FALSE);
 }
 BOOL CEntornVGIView::PreTranslateMessage(MSG* message) {
-    if ((message->message == WM_KEYDOWN || message->message == WM_KEYUP) && message->wParam == VK_F10) {
-        if (message->message == WM_KEYDOWN) GameKeyDown(VK_F10, UINT(message->lParam >> 16));
+    // Windows también envía F10 como tecla de sistema para activar la barra de menú.
+    const bool keyDown = message->message == WM_KEYDOWN || message->message == WM_SYSKEYDOWN;
+    const bool keyUp = message->message == WM_KEYUP || message->message == WM_SYSKEYUP;
+    if ((keyDown || keyUp) && message->wParam == VK_F10) {
+        if (keyDown) GameKeyDown(VK_F10, UINT(message->lParam >> 16));
         else gameKeys[VK_F10] = false;
         return TRUE;
     }
     if (demoMode && (message->message == WM_KEYDOWN || message->message == WM_KEYUP)) {
         const UINT key = static_cast<UINT>(message->wParam);
         if (key == 'A' || key == 'D' || key == 'W' || key == 'S' || key == 'Q' || key == 'E' ||
-            key == 'H' || key == 'T' || key == 'Z' || key == 'X' || key == 'C' || key == 'M' || key == VK_F2 ||
+            key == 'H' || key == 'T' || key == 'M' || key == VK_F2 ||
             key == VK_LEFT || key == VK_RIGHT || key == VK_UP || key == VK_DOWN || key == VK_SPACE ||
             key == 'P' || key == 'R' || key == '1' || key == '2' || key == '3' || key == '4' ||
             key == VK_RETURN || key == VK_ESCAPE) {
@@ -63,45 +67,100 @@ BOOL CEntornVGIView::PreTranslateMessage(MSG* message) {
 void CEntornVGIView::GameKeyDown(UINT key, UINT flags) {
     if (key >= gameKeys.size()) return;
     const bool fresh = (flags & 0x4000) == 0 && !gameKeys[key];
-    if (fresh) {
-        using galaga::Phase;
-        const auto phase = game.phase;
-        if (key == VK_F10) { if (demoMode) OnGameEnvironment(); else OnGameDemo(); }
-        else if (key == 'M') gameAudio.setMuted(!gameAudio.isMuted());
-        else if (key == VK_F2) gameRenderer.toggleWireframe();
-        else if (phase == Phase::Menu || phase == Phase::Hangar) {
-            if (key >= '1' && key <= '3') game.selectShip(int(key - '1'));
-            else if (key == VK_RETURN) { game.startRun(nextRunSeed()); ClearGameInput(); }
-            else if (key == 'H' && phase == Phase::Menu) game.openHangar();
-            else if (key == 'T') game.openSlots();
-            else if (phase == Phase::Hangar && (key == 'Q' || key == 'E')) game.cycleSkin(key == 'Q' ? -1 : 1);
-            else if (phase == Phase::Hangar && key == VK_ESCAPE) game.closePanel();
-        } else if (phase == Phase::Slots) {
-            if (key == VK_RETURN || key == VK_SPACE) game.spinSlots();
-            else if (key == VK_ESCAPE) game.closePanel();
-            else if (key == 'H' && !game.slotSpinning) {
-                game.closePanel();
-                if (game.phase == Phase::Menu) game.openHangar();
-            }
-        } else if (phase == Phase::Upgrade) {
-            if (key == 'Z' || key == 'X' || key == 'C') game.selectEquipSlot(key == 'Z' ? 0 : key == 'X' ? 1 : 2);
-            else if (key >= '1' && key <= '3') { game.chooseUpgrade(int(key - '1')); ClearGameInput(); }
-            else if (key == VK_RETURN) { game.chooseUpgrade(0); ClearGameInput(); }
-            else if (key == VK_SPACE) { game.skipUpgrade(); ClearGameInput(); }
-        } else if (phase == Phase::Playing) {
-            if (key >= '1' && key <= '4') game.selectWeapon(int(key - '1'));
-            else if (key == 'P' || key == VK_ESCAPE) { game.pause(); ClearGameInput(); }
-        } else if (phase == Phase::Paused) {
-            if (key == 'P') { game.pause(); ClearGameInput(); }
-            else if (key == VK_ESCAPE) { game.returnToMenu(); ClearGameInput(); }
-        } else if (phase == Phase::Victory || phase == Phase::Defeat) {
-            if (key == 'R' || key == VK_RETURN) { game.startRun(nextRunSeed()); ClearGameInput(); }
-            else if (key == VK_ESCAPE) { game.returnToMenu(); ClearGameInput(); }
-        }
-        SaveRogueProfile();
-    }
+    if (fresh) GameCommand(key);
     gameKeys[key] = true;
+}
+
+void CEntornVGIView::GameCommand(UINT key) {
+    using galaga::Phase;
+    const auto phase = game.phase;
+    if (key == VK_F10) { if (demoMode) OnGameEnvironment(); else OnGameDemo(); }
+    else if (key == 'M') gameAudio.setMuted(!gameAudio.isMuted());
+    else if (key == VK_F2) gameRenderer.toggleWireframe();
+    else if (phase == Phase::Menu || phase == Phase::Hangar) {
+        if (key >= '1' && key <= '3') game.selectShip(int(key - '1'));
+        else if (key == VK_LEFT || key == 'A') game.selectShip((game.selectedShip + 2) % 3);
+        else if (key == VK_RIGHT || key == 'D') game.selectShip((game.selectedShip + 1) % 3);
+        else if (key == VK_RETURN) { game.startRun(nextRunSeed()); ClearGameInput(); }
+        else if (key == 'H' && phase == Phase::Menu) game.openHangar();
+        else if (key == 'T') game.openSlots();
+        else if (phase == Phase::Hangar && (key == 'Q' || key == 'E')) game.cycleSkin(key == 'Q' ? -1 : 1);
+        else if (phase == Phase::Hangar && key == VK_ESCAPE) game.closePanel();
+    } else if (phase == Phase::Slots) {
+        if (key == VK_RETURN || key == VK_SPACE) game.spinSlots();
+        else if (key == VK_ESCAPE) game.closePanel();
+        else if (key == 'H' && !game.slotSpinning) {
+            game.closePanel();
+            if (game.phase == Phase::Menu) game.openHangar();
+        }
+    } else if (phase == Phase::Upgrade) {
+        if (key >= '1' && key <= '3') game.chooseUpgrade(int(key - '1'));
+        else if (key == VK_RETURN && game.offers.front() != galaga::ModuleType::None) game.chooseUpgrade(0);
+        else if (key == VK_SPACE || key == VK_RETURN) game.skipUpgrade();
+        if (game.phase == Phase::Playing) ClearGameInput();
+    } else if (phase == Phase::Playing) {
+        if (key >= '1' && key <= '4') game.selectWeapon(int(key - '1'));
+        else if (key == 'P' || key == VK_ESCAPE) { game.pause(); ClearGameInput(); }
+    } else if (phase == Phase::Paused) {
+        if (key == 'P') { game.pause(); ClearGameInput(); }
+        else if (key == VK_ESCAPE) { game.returnToMenu(); ClearGameInput(); }
+    } else if (phase == Phase::Victory || phase == Phase::Defeat) {
+        if (key == 'R' || key == VK_RETURN) { game.startRun(nextRunSeed()); ClearGameInput(); }
+        else if (key == VK_ESCAPE) { game.returnToMenu(); ClearGameInput(); }
+    }
+    SaveRogueProfile();
     Invalidate(FALSE);
+}
+
+bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
+    using namespace galaga;
+    CRect client;
+    GetClientRect(&client);
+    const auto view = ui::fitViewport(client.Width(), client.Height());
+    if (view.width <= 0 || view.height <= 0) return false;
+    const int top = client.Height() - view.height - view.bottom;
+    const float x = (point.x - view.left) * 1280.f / view.width;
+    const float y = (point.y - top) * 720.f / view.height;
+
+    // Cada botón comparte la orden del teclado. Un clic no deja una tecla
+    // pulsada al empezar el vuelo ni al cerrar la pantalla de recompensas.
+    auto button = [&](ui::Rect box, UINT shortcut) {
+        if (!box.contains(x, y)) return false;
+        if (activate) GameCommand(shortcut);
+        return true;
+    };
+    switch (game.phase) {
+    case Phase::Menu:
+        for (int ship = 0; ship < 3; ++ship)
+            if (button(ui::shipCard(ship), '1' + ship)) return true;
+        return button(ui::launch, VK_RETURN) || button(ui::hangar, 'H') || button(ui::slots, 'T');
+    case Phase::Hangar:
+        for (int skin = 0; skin < Game3D::SkinCount; ++skin) {
+            if (game.skinUnlocked(skin) && ui::paint(skin).contains(x, y)) {
+                if (activate) {
+                    game.equipSkin(skin);
+                    SaveRogueProfile();
+                    Invalidate(FALSE);
+                }
+                return true;
+            }
+        }
+        return button(ui::previousShip, VK_LEFT) || button(ui::nextShip, VK_RIGHT)
+            || button(ui::hangarLaunch, VK_RETURN) || button(ui::hangarBack, VK_ESCAPE)
+            || button(ui::hangarSlots, 'T');
+    case Phase::Slots:
+        return !game.slotSpinning && (button(ui::spin, VK_RETURN)
+            || button(ui::slotsHangar, 'H') || button(ui::slotsBack, VK_ESCAPE));
+    case Phase::Upgrade: {
+        const int count = int(game.offers.size() -
+            std::count(game.offers.begin(), game.offers.end(), ModuleType::None));
+        for (int i = 0; i < count; ++i)
+            if (button(ui::upgradeCard(i, count), '1' + i)) return true;
+        return button(ui::continueUpgrade, VK_SPACE);
+    }
+    default:
+        return false;
+    }
 }
 void CEntornVGIView::GameTick() {
     using galaga::Phase;

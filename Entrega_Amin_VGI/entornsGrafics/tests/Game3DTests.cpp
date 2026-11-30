@@ -276,6 +276,9 @@ void checkRoguelike() {
     skipped.health = 61;
     skipped.regenDelay = 4;
     clearSector(skipped);
+    check(skipped.phase == Phase::Upgrade &&
+        std::all_of(skipped.offers.begin(), skipped.offers.end(), [](ModuleType type) { return type == ModuleType::None; }),
+        "a fully upgraded ship receives sector credits without being offered an unusable module");
     const auto keptEquipment = skipped.equipment;
     const float keptHealth = skipped.health;
     const int keptCredits = skipped.profile.credits;
@@ -302,18 +305,47 @@ void checkRoguelike() {
     check(equipment.equipment[0].type == ModuleType::Damage && equipment.equipment[0].tier == 2 &&
         equipment.equipment[1].type == ModuleType::None,
         "repeated modules upgrade their tier without consuming another slot");
-    equipment.equipment = {{{ModuleType::Damage, 5}, {ModuleType::FireRate, 2}, {ModuleType::Armour, 1}}};
     equipment.phase = Phase::Upgrade;
+    equipment.offers[0] = ModuleType::Armour;
+    equipment.chooseUpgrade(0);
+    check(equipment.equipment[0].type == ModuleType::Damage && equipment.equipment[1].type == ModuleType::Armour &&
+        equipment.equipment[1].tier == 1 && equipment.equipment[2].type == ModuleType::None,
+        "the shield installs in the first free slot and the first module keeps its place");
+    equipment.phase = Phase::Upgrade;
+    equipment.offers[0] = ModuleType::Engine;
+    equipment.chooseUpgrade(0);
+    clearSector(equipment);
+    check(std::count(equipment.offers.begin(), equipment.offers.end(), ModuleType::Damage) == 1 &&
+        std::count(equipment.offers.begin(), equipment.offers.end(), ModuleType::Armour) == 1 &&
+        std::count(equipment.offers.begin(), equipment.offers.end(), ModuleType::Engine) == 1,
+        "a full ship can roll only its three installed modules, with no duplicate cards");
+    equipment.equipment = {{{ModuleType::Damage, 5}, {ModuleType::FireRate, 2}, {ModuleType::Armour, 1}}};
+    equipment.skipUpgrade();
+    clearSector(equipment);
+    check(std::count(equipment.offers.begin(), equipment.offers.end(), ModuleType::FireRate) == 1 &&
+        std::count(equipment.offers.begin(), equipment.offers.end(), ModuleType::Armour) == 1 &&
+        equipment.offers[2] == ModuleType::None,
+        "two eligible modules produce two real choices with the last card left empty");
     equipment.offers[0] = ModuleType::Damage;
     const int atCapLevel = equipment.level;
     equipment.chooseUpgrade(0);
     check(equipment.phase == Phase::Upgrade && equipment.level == atCapLevel && equipment.equipment[0].tier == 5,
         "module cap rejects a wasted upgrade without advancing the sector");
     equipment.offers[0] = ModuleType::Engine;
-    equipment.selectEquipSlot(2);
     equipment.chooseUpgrade(0);
-    check(equipment.equipment[2].type == ModuleType::Engine && equipment.equipment[0].type == ModuleType::Damage,
-        "full equipment replaces only the player-selected slot");
+    check(equipment.phase == Phase::Upgrade && equipment.level == atCapLevel &&
+        equipment.equipment[2].type == ModuleType::Armour && equipment.equipment[0].type == ModuleType::Damage,
+        "a stale offer cannot displace an installed shield or advance the sector");
+    equipment.equipment[1].tier = Game3D::MaxModuleTier;
+    equipment.skipUpgrade();
+    clearSector(equipment);
+    check(equipment.offers == std::array<ModuleType, 3>{ModuleType::Armour, ModuleType::None, ModuleType::None},
+        "the last module below its cap is the only offer");
+    equipment.chooseUpgrade(2);
+    check(equipment.phase == Phase::Upgrade, "an empty card does not claim the sector reward");
+    equipment.chooseUpgrade(0);
+    check(equipment.equipment[2].type == ModuleType::Armour && equipment.equipment[2].tier == 2,
+        "the last available upgrade levels the shield in its original slot");
 
     Game3D hull;
     hull.startRun(2);
@@ -331,9 +363,9 @@ void checkRoguelike() {
     hull.health = 20;
     hull.phase = Phase::Upgrade;
     hull.offers[0] = ModuleType::Engine;
-    hull.selectEquipSlot(0);
     hull.chooseUpgrade(0);
-    check(hull.maxHealth == 100 && hull.health == 20, "removing a hull module never kills a low-health pilot");
+    check(hull.equipment[0].type == ModuleType::Hull && hull.maxHealth == 125 && hull.health == 20,
+        "a rejected replacement preserves maximum and current hull");
 
     Game3D health;
     health.startRun(4);
@@ -383,7 +415,8 @@ void checkRoguelike() {
             bounded &= std::abs(enemy.slot.x) <= Game3D::PlayerLimitX && enemy.slotZ >= Game3D::PlayerMinZ && enemy.slotZ <= Game3D::PlayerMaxZ;
         clearSector(difficulty);
         bounded &= difficulty.phase == Phase::Upgrade;
-        difficulty.chooseUpgrade(0);
+        if (difficulty.offers[0] == ModuleType::None) difficulty.skipUpgrade();
+        else difficulty.chooseUpgrade(0);
     }
     check(bounded && difficulty.profile.bestLevel == 1000,
         "one thousand incremental sectors keep the repeating stage structure and reachable bounded formations");

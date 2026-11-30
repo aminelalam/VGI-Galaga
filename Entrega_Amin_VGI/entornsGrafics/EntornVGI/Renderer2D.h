@@ -17,14 +17,15 @@ private:
     struct Color {float r,g,b,a=1;};
     struct Batch {unsigned int texture;int first,count;};
     unsigned int program=0,vao=0,vbo=0,white=0,font=0;
-    unsigned int scoreLabel=0;
+    unsigned int nebula=0;
+    float nebulaAspect=1.f;
     std::vector<Vertex> vertices;
     std::vector<Batch> batches;
     int pendingStart=0;
     void begin(int width,int height);
+    void loadNebula();
     void finish();
     void flush(unsigned int texture=0);
-    void image(unsigned int texture,float x,float y,float w,float h);
     void quad(float x,float y,float w,float h,Color,float u1=0,float v1=0,float u2=1,float v2=1);
     void border(float x,float y,float w,float h,Color);
     void text(const std::string&,float x,float y,int height,Color,bool center=false);
@@ -34,7 +35,8 @@ private:
     void glow(float x,float y,float radius,Color);
     void circle(float x,float y,float radius,Color,float thickness=1);
     void panel(float x,float y,float w,float h,Color accent,bool selected=false);
-    void equipmentSlots(const Game3D&,float y,bool choosing);
+    void moduleIcon(ModuleType type, float x, float y, Color color);
+    void equipmentSlots(const Game3D&, float y, bool expanded);
     static Color skinColor(int);
     static Color moduleColor(ModuleType);
 };

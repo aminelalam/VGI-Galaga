@@ -1,12 +1,12 @@
 @echo off
 setlocal
-set "galagaNavesCarpeta=%~dp0"
-if not exist "%galagaNavesCarpeta%Galaga3D.exe" set "galagaNavesCarpeta=%~dp0dist\Galaga3D-Final\"
-if not exist "%galagaNavesCarpeta%Galaga3D.exe" (
-    echo Ejecuta primero build-demo.cmd o descarga el paquete Windows y extraelo.
+set "demoCarpeta=%~dp0"
+if not exist "%demoCarpeta%Galaga3D.exe" set "demoCarpeta=%~dp0dist\Galaga3D-Demo2\"
+if not exist "%demoCarpeta%Galaga3D.exe" (
+    echo Extrae la carpeta completa del ZIP de la Demo 2 o ejecuta build-demo.cmd desde el codigo fuente.
     pause
     exit /b 1
 )
-pushd "%galagaNavesCarpeta%"
-start "" "%galagaNavesCarpeta%Galaga3D.exe"
+pushd "%demoCarpeta%"
+start "" "%demoCarpeta%Galaga3D.exe"
 popd

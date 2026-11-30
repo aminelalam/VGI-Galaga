@@ -3289,6 +3289,11 @@ void CEntornVGIView::Teclat_RobotMB(UINT nChar, UINT nRepCnt)
 // OnLButtonDown: Funció que es crida quan s'apreta el botó esquerra del mouse.
 void CEntornVGIView::OnLButtonDown(UINT nFlags, CPoint point)
 {
+    if (demoMode) {
+        SetFocus();
+        GamePointer(point, true);
+        return;
+    }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 
 // Entorn VGI: Detectem en quina posició s'ha apretat el botó esquerra del
@@ -3308,6 +3313,7 @@ void CEntornVGIView::OnLButtonDown(UINT nFlags, CPoint point)
 // OnLButtonUp: Funció que es crida quan deixem d'apretar el botó esquerra del mouse.
 void CEntornVGIView::OnLButtonUp(UINT nFlags, CPoint point)
 {
+    if (demoMode) return;
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 // Entorn VGI: Desactivem flag m_ButoEAvall quan deixem d'apretar botó esquerra del mouse.
 	m_ButoEAvall = false;
@@ -3387,6 +3393,10 @@ void CEntornVGIView::OnRButtonUp(UINT /* nFlags */, CPoint point)
 //							 (coord. pantalla) quan el botó s'ha apretat.
 void CEntornVGIView::OnMouseMove(UINT nFlags, CPoint point)
 {
+    if (demoMode) {
+        ::SetCursor(::LoadCursor(nullptr, GamePointer(point, false) ? IDC_HAND : IDC_ARROW));
+        return;
+    }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 	double modul = 0;
 	GLdouble vdir[3] = { 0.0, 0.0, 0.0 };

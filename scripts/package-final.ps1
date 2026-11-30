@@ -1,28 +1,44 @@
 param([switch]$PublishCopy)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$bundle = Join-Path $repo 'dist\Galaga3D-Final'
-if (!(Test-Path -LiteralPath (Join-Path $bundle 'Galaga3D.exe'))) { throw 'Ejecuta primero build-demo.cmd.' }
-$archive = Join-Path $repo 'dist\Galaga3D-Final-Windows.zip'
+$distribution = Join-Path $repo 'dist'
+$bundleName = 'Galaga3D-Demo2'
+$bundle = Join-Path $distribution $bundleName
+$archiveName = "$bundleName-Windows.zip"
+$archive = Join-Path $distribution $archiveName
+
+foreach ($required in @('Galaga3D.exe','INICIAR.cmd','LEEME.md','Capturas_final\render-report.txt')) {
+    if (!(Test-Path -LiteralPath (Join-Path $bundle $required) -PathType Leaf)) {
+        throw "Falta $required en la demo. Ejecuta primero build-demo.cmd."
+    }
+}
+
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$stream = [System.IO.File]::Open($archive, [System.IO.FileMode]::Create)
-$zip = [System.IO.Compression.ZipArchive]::new($stream, [System.IO.Compression.ZipArchiveMode]::Create)
+# El ZIP anterior sigue disponible si se interrumpe la compresion del nuevo.
+$temporary = Join-Path $distribution ([IO.Path]::GetRandomFileName())
 try {
-    foreach ($file in Get-ChildItem -LiteralPath $bundle -File -Recurse) {
-        $relative = $file.FullName.Substring($bundle.Length + 1).Replace('\','/')
-        if ($relative -match '^verification/' -or $file.Extension -in @('.log','.tmp') -or $file.Name -eq 'profile.v1') { continue }
-        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName,
-            "Galaga3D-Final/$relative", [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
-    }
-} finally { $zip.Dispose(); $stream.Dispose() }
-$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  Galaga3D-Final-Windows.zip" | Set-Content -LiteralPath ($archive + '.sha256') -Encoding ascii
-if ($PublishCopy) {
-    $published = Join-Path $repo 'Version_final'
-    New-Item -ItemType Directory -Path $published -Force | Out-Null
-    Copy-Item -LiteralPath $archive -Destination $published -Force
-    Copy-Item -LiteralPath ($archive + '.sha256') -Destination $published -Force
+    $zip = [IO.Compression.ZipFile]::Open($temporary, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in Get-ChildItem -LiteralPath $bundle -File -Recurse) {
+            $relative = $file.FullName.Substring($bundle.Length + 1).Replace('\','/')
+            if ($relative -like 'verification/*' -or $file.Extension -in @('.log','.tmp') -or $file.Name -eq 'profile.v1') { continue }
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName,
+                "$bundleName/$relative", [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
+    } finally { $zip.Dispose() }
+    Move-Item -LiteralPath $temporary -Destination $archive -Force
+} finally {
+    if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
 }
-Write-Output "Paquete: $archive"
+
+$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+"$hash  $archiveName" | Set-Content -LiteralPath ($archive + '.sha256') -Encoding ascii
+if ($PublishCopy) {
+    $published = Join-Path $repo 'Demo2'
+    [void][IO.Directory]::CreateDirectory($published)
+    Copy-Item -LiteralPath $archive -Destination (Join-Path $published $archiveName) -Force
+    Copy-Item -LiteralPath ($archive + '.sha256') -Destination (Join-Path $published "$archiveName.sha256") -Force
+}
+Write-Output "Paquete de la Demo 2: $archive"
 Write-Output "SHA256: $hash"

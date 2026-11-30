@@ -25,6 +25,8 @@ public:
 public:
 	virtual BOOL InitInstance();
 	virtual int ExitInstance();
+    BOOL LoadState(LPCTSTR section, CFrameImpl* frame) override;
+    BOOL SaveState(LPCTSTR section, CFrameImpl* frame) override;
 
 // Implementación
 	UINT  m_nAppLook;

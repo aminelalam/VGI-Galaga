@@ -1,4 +1,4 @@
-#include "Game3D.h"
+﻿#include "Game3D.h"
 #include <algorithm>
 #include <cmath>
 
@@ -89,21 +89,22 @@ float Bullet::forwardSpeed() const {
 }
 
 const char* Game3D::skinName(int index) {
-    static const char* names[]{"ORIGINAL", "ION CIAN", "CARMESI", "JADE", "AMATISTA",
-        "SOLAR", "GLACIAR", "OBSID ION", "SUPERNOVA"};
+    static const char* names[]{"ORIGINAL", "ION CIAN", u8"CARMESÍ", "JADE", "AMATISTA",
+        "SOLAR", "GLACIAR", "OBSIDIANA", "SUPERNOVA"};
     return names[std::clamp(index, 0, SkinCount - 1)];
 }
 
 const char* Game3D::moduleName(ModuleType type) {
-    static const char* names[]{"VACIO", "DANO", "CADENCIA", "REGENERACION", "CASCO",
-        "ARMADURA", "MOTOR", "MISILES"};
+    static const char* names[]{u8"VACÍO", "POTENCIA", "CADENCIA", u8"REGENERACIÓN", "CASCO",
+        "ESCUDO", "MOTOR", "MISILES"};
     return names[std::clamp(int(type), 0, 7)];
 }
 
 const char* Game3D::moduleDescription(ModuleType type) {
-    static const char* descriptions[]{"RANURA DISPONIBLE", "+1 DANO POR NIVEL",
-        "RECARGA MAS RAPIDA", "+1.1 HP/S TRAS 5 S", "+25 HP Y REPARACION",
-        "REDUCE EL DANO RECIBIDO", "MAYOR VELOCIDAD DE VUELO", "MISIL POTENTE Y RECARGA CORTA"};
+    static const char* descriptions[]{"RANURA DISPONIBLE", u8"+1 DE DAÑO POR PROYECTIL",
+        "+16% DE LA CADENCIA BASE", "+1,1 DE VIDA/S TRAS 5 S SIN IMPACTOS", u8"+25 DE VIDA MÁXIMA Y ACTUAL",
+        u8"BLOQUEA UN 9% DEL DAÑO POR NIVEL", "+8% DE LA VELOCIDAD BASE",
+        u8"+2 DE DAÑO POR MISIL. EL ESPECIAL RECARGA ANTES."};
     return descriptions[std::clamp(int(type), 0, 7)];
 }
 
@@ -120,8 +121,20 @@ int Game3D::modulePower(ModuleType type) const {
     if (type == ModuleType::None || int(type) < 0 || int(type) > 7) return 0;
     int power = 0;
     for (const auto& slot : equipment)
-        if (slot.type == type) power += std::clamp(slot.tier, 0, 5);
+        if (slot.type == type) power += std::clamp(slot.tier, 0, MaxModuleTier);
     return std::min(power, 15);
+}
+
+int Game3D::moduleDestination(ModuleType type) const {
+    if (type <= ModuleType::None || type > ModuleType::Missile) return -1;
+    int firstFree = -1;
+    for (int i = 0; i < static_cast<int>(equipment.size()); ++i) {
+        const auto& slot = equipment[i];
+        // La copia de un módulo siempre mejora el instalado, incluso si queda sitio libre.
+        if (slot.type == type) return slot.tier < MaxModuleTier ? i : -1;
+        if (firstFree == -1 && slot.type == ModuleType::None) firstFree = i;
+    }
+    return firstFree;
 }
 
 void Game3D::updateEquipment() {
@@ -139,7 +152,7 @@ void Game3D::startRun(std::uint32_t seed) {
     weapon = Weapon::Single;
     profile.runs = std::clamp(profile.runs, 0, 999999) + 1;
     ++profile.revision;
-    statusMessage = "NUEVA EXPEDICION - NIVEL 1";
+    statusMessage = u8"NUEVA INCURSIÓN - NIVEL 1";
     startSector();
 }
 
@@ -164,48 +177,38 @@ void Game3D::finishSector() {
     profile.bestLevel = std::max(profile.bestLevel, level);
     ++profile.revision;
     std::vector<ModuleType> available;
-    for (int value = 1; value <= 7; ++value)
-        if (modulePower(static_cast<ModuleType>(value)) < 5) available.push_back(static_cast<ModuleType>(value));
-    // Hay al menos cuatro tipos disponibles: solo caben tres modulos a la vez.
-    for (int i = 0; i < 3; ++i) {
-        const std::size_t index = i + randomNext(runRng) % (available.size() - i);
-        std::swap(available[std::size_t(i)], available[index]);
-        offers[std::size_t(i)] = available[std::size_t(i)];
+    for (int value = int(ModuleType::Damage); value <= int(ModuleType::Missile); ++value) {
+        const auto type = static_cast<ModuleType>(value);
+        if (moduleDestination(type) >= 0) available.push_back(type);
+    }
+    // Con el equipo completo pueden quedar solo una o dos mejoras. Tomarlas sin
+    // reposición evita repetir cartas y los huecos vacíos se ocultan en la vista.
+    offers.fill(ModuleType::None);
+    for (std::size_t i = 0; i < std::min(offers.size(), available.size()); ++i) {
+        const std::size_t pick = i + randomNext(runRng) % (available.size() - i);
+        std::swap(available[i], available[pick]);
+        offers[i] = available[i];
     }
     phase = Phase::Upgrade;
     bullets.clear();
     obstacles.clear();
-    statusMessage = "NIVEL COMPLETADO - ELIGE UNA MEJORA";
+    statusMessage = available.empty() ? u8"EQUIPO AL MÁXIMO" : "ELIGE UNA MEJORA";
 }
 
 void Game3D::chooseUpgrade(int index) {
-    if (phase != Phase::Upgrade || index < 0 || index >= 3) return;
-    const ModuleType type = offers[std::size_t(index)];
-    if (type == ModuleType::None || int(type) < 1 || int(type) > 7) return;
-    ModuleSlot* destination = nullptr;
-    for (auto& slot : equipment) if (slot.type == type) { destination = &slot; break; }
-    if (destination && destination->tier >= 5) {
-        statusMessage = "MODULO AL MAXIMO - ELIGE OTRA MEJORA";
-        return;
-    }
-    if (destination) ++destination->tier;
-    else {
-        if (equipment[std::clamp(activeEquipSlot, 0, 2)].type == ModuleType::None)
-            destination = &equipment[std::clamp(activeEquipSlot, 0, 2)];
-        if (!destination) for (auto& slot : equipment)
-            if (slot.type == ModuleType::None) { destination = &slot; break; }
-        if (!destination) destination = &equipment[std::clamp(activeEquipSlot, 0, 2)];
-        *destination = {type, 1};
-    }
+    if (phase != Phase::Upgrade || index < 0 || index >= static_cast<int>(offers.size())) return;
+    const ModuleType type = offers[index];
+    const int destination = moduleDestination(type);
+    if (destination < 0) return;
+
+    auto& slot = equipment[destination];
+    slot.type = type;
+    ++slot.tier;
     updateEquipment();
     offers.fill(ModuleType::None);
     level = std::min(1000000, level + 1);
-    statusMessage = std::string(moduleName(type)) + " INSTALADO - NIVEL " + std::to_string(level);
+    statusMessage = std::string(moduleName(type)) + " NIVEL " + std::to_string(slot.tier);
     startSector();
-}
-
-void Game3D::selectEquipSlot(int index) {
-    if (phase == Phase::Upgrade && index >= 0 && index < 3) activeEquipSlot = index;
 }
 
 void Game3D::skipUpgrade() {
@@ -219,7 +222,7 @@ void Game3D::skipUpgrade() {
 void Game3D::openHangar() {
     if (phase != Phase::Menu) return;
     phase = Phase::Hangar;
-    statusMessage = "ELIGE NAVE Y EQUIPA UNA SKIN DESBLOQUEADA";
+    statusMessage = "ELIGE UNA PINTURA PARA TU NAVE";
 }
 
 void Game3D::openSlots() {
@@ -229,7 +232,7 @@ void Game3D::openSlots() {
     slotRewardSkin = -1;
     slotRewardCredits = 0;
     slotTime = 0;
-    statusMessage = "PREMIOS COSMETICOS - SOLO CREDITOS DEL JUEGO";
+    statusMessage = u8"PUEDES GANAR UNA PINTURA O CRÉDITOS";
 }
 
 void Game3D::closePanel() {
@@ -248,18 +251,23 @@ void Game3D::cycleSkin(int direction) {
         selected = (selected + SkinCount + step) % SkinCount;
         if (skinUnlocked(selected)) break;
     }
+    equipSkin(selected);
+}
+
+void Game3D::equipSkin(int selected) {
+    if ((phase != Phase::Hangar && phase != Phase::Menu) || !skinUnlocked(selected)) return;
     const int ship = std::clamp(selectedShip, 0, 2);
     if (profile.selectedSkins[ship] != selected) {
         profile.selectedSkins[ship] = selected;
         ++profile.revision;
     }
-    statusMessage = std::string("SKIN EQUIPADA: ") + skinName(selected);
+    statusMessage = std::string("PINTURA EQUIPADA: ") + skinName(selected);
 }
 
 void Game3D::spinSlots() {
     if (phase != Phase::Slots || slotSpinning) return;
     if (profile.credits < SlotCost) {
-        statusMessage = "NECESITAS 60 CREDITOS - CONSIGUELOS SUPERANDO NIVELES";
+        statusMessage = u8"NECESITAS 60 CRÉDITOS. CONSÍGUELOS SUPERANDO SECTORES.";
         return;
     }
     profile.credits -= SlotCost;
@@ -303,8 +311,8 @@ void Game3D::advanceUi(float dt) {
     if (slotTime >= 2.2f) {
         slotSpinning = false;
         slotTime = 2.2f;
-        statusMessage = slotRewardSkin >= 0 ? std::string("NUEVA SKIN: ") + skinName(slotRewardSkin) :
-            std::string("PREMIO: ") + std::to_string(slotRewardCredits) + " CREDITOS";
+        statusMessage = slotRewardSkin >= 0 ? std::string("NUEVA PINTURA: ") + skinName(slotRewardSkin) :
+            std::string("PREMIO: ") + std::to_string(slotRewardCredits) + u8" CRÉDITOS";
     }
 }
 

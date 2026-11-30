@@ -83,6 +83,7 @@ public:
     static constexpr float PlayerMinZ = -3.2f;
     static constexpr float PlayerMaxZ = 4.6f;
     static constexpr int SkinCount = 9, SlotCost = 60;
+    static constexpr int MaxModuleTier = 5;
     Phase phase = Phase::Menu;
     Stage stage = Stage::Combat;
     Weapon weapon = Weapon::Single;
@@ -100,7 +101,7 @@ public:
     float health = 100, maxHealth = 100, regenDelay = 0, regenRate = 2, uiTime = 0;
     std::array<ModuleSlot, 3> equipment{};
     std::array<ModuleType, 3> offers{};
-    int activeEquipSlot = 0, lastRewardCredits = 0;
+    int lastRewardCredits = 0;
     bool slotSpinning = false;
     float slotTime = 0;
     std::array<int, 3> reels{};
@@ -115,16 +116,18 @@ public:
     void startRun(std::uint32_t seed);
     void chooseUpgrade(int index);
     void skipUpgrade();
-    void selectEquipSlot(int index);
     void openHangar();
     void openSlots();
     void closePanel();
     void cycleSkin(int direction);
+    void equipSkin(int skin);
     void spinSlots();
     void advanceUi(float dt);
     int currentSkin() const;
     bool skinUnlocked(int index) const;
     int modulePower(ModuleType type) const;
+    // Ranura en la que se instalaría esta mejora; -1 si no cabe o ya está al máximo.
+    int moduleDestination(ModuleType type) const;
     static const char* skinName(int index);
     static const char* moduleName(ModuleType type);
     static const char* moduleDescription(ModuleType type);
