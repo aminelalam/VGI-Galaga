@@ -4,15 +4,33 @@ Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acomp
 
 **[Descargar la Demo 2 para Windows](https://github.com/aminelalam/VGI-Galaga/raw/refs/heads/demo/control-2/Demo2/Galaga3D-Demo2-Windows.zip)** · [Ver capturas](Capturas_final/README.md)
 
-![Selector de Flecha, Delta y Doble Motor](Capturas_final/01-final-menu.png)
+![Portada con Iniciar partida, Hangar, Ajustes y Salir](Capturas_final/00-portada.png)
 
 ## Jugar
 
 1. Extrae la carpeta **Galaga3D-Demo2** del ZIP. Dentro encontrarás **INICIAR.cmd**, **Galaga3D.exe** y los recursos. Abre **INICIAR.cmd** o haz doble clic en el ejecutable.
-2. Haz clic en **Flecha**, **Delta** o **Doble Motor** y pulsa el botón de despegue. Con el teclado, elige la nave con las flechas izquierda y derecha o con **1**, **2** y **3**. Pulsa **Intro** para empezar.
+2. En la portada pulsa **Iniciar partida**. Elige **Normal** o **Difícil**, selecciona **Flecha**, **Delta** o **Doble Motor** y pulsa **Despegar**. Con el teclado, usa **Tab** para alternar la dificultad, **1–3** para elegir nave e **Intro** para despegar.
 3. Vuela con **WASD** o las **flechas** y mantén **Espacio** para disparar. **Q** lanza el misil especial cuando ha terminado de recargarse.
 
 La nave se desplaza a izquierda y derecha y cambia de altura. Los disparos salen a su altura y avanzan hacia la formación. En cada ciclo encontrarás dos sectores de combate, un corredor de asteroides en primera persona y un jefe. Si lo derrotas, comienza otro ciclo más difícil. Las maniobras de aproximación y de órbita alrededor del jefe quedan para las pruebas posteriores al Control 2.
+
+## Mostrar la dificultad en clase
+
+Para comparar los modos en menos de un minuto, empieza en **Normal** y mira el contador de hostiles antes de disparar. Espera a la primera salva, pulsa **P** y vuelve al menú con **Esc**. Repite con la misma nave en **Difícil**. Verás otra columna en la formación y disparos desde dos posiciones. El nivel de **Amenaza** aparece junto al marcador.
+
+| Primer ciclo | Normal | Difícil |
+| --- | ---: | ---: |
+| Enemigos al entrar en el sector 1 | 12 | 15 |
+| Naves que disparan por salva de formación | 1 | Hasta 2 |
+| Duración del corredor de asteroides del sector 3 | 10 s | 11,5 s |
+| Vida del jefe del sector 4 | 36 | 54 |
+| Amenaza antes y después de derrotar al primer jefe | 1 → 2 | 2 → 3 |
+
+La dificultad se elige antes del despegue. Los dos modos siguen el mismo recorrido y comparten las reglas de vida, créditos y equipo. [Ver una partida en difícil](Capturas_final/35-modo-dificil.png)
+
+## Ajustar el sonido
+
+Abre **Ajustes** en la portada o desde la pantalla de pausa. **Música** y **Efectos** tienen volúmenes independientes de 0 a 100 %. Puedes arrastrar el indicador, hacer clic en la barra o usar los botones **−** y **+**. Al cambiar los efectos suena un disparo de prueba. **M** activa el silencio general y vuelve a los volúmenes elegidos al pulsarlo otra vez. Si entraste desde una partida, **Esc** vuelve a la pausa y **P** reanuda el vuelo. [Ver los ajustes de sonido](Capturas_final/00-ajustes-audio.png)
 
 ## Las tres ranuras
 
@@ -38,6 +56,8 @@ Empiezas con 100 puntos de vida y una regeneración base de 2 puntos por segundo
 
 | Pantalla | Acción | Control |
 | --- | --- | --- |
+| Portada | Elegir Iniciar partida, Hangar, Ajustes o Salir | Clic, o ↑ / ↓ y luego Intro |
+| Selector | Cambiar la dificultad | Clic en Normal o Difícil, o Tab |
 | Selector y hangar | Cambiar de nave | Clic en la nave o en las flechas del hangar, ← / →, A / D o 1 / 2 / 3 |
 | Selector y hangar | Empezar | Botón de despegue o Intro |
 | Selector | Abrir el hangar | Clic o H |
@@ -52,6 +72,9 @@ Empiezas con 100 puntos de vida y una regeneración base de 2 puntos por segundo
 | Mejoras | Elegir una carta visible | Clic o el número de la carta. Intro elige la primera |
 | Mejoras | Pasar sin instalar o continuar con el equipo al máximo | Botón de continuar o Espacio. Intro también continúa si se han agotado las mejoras |
 | En vuelo | Pausar | P o Esc |
+| Portada y pausa | Abrir los ajustes de sonido | Clic en Ajustes u O |
+| Ajustes | Elegir música o efectos y cambiar su volumen | ↑ / ↓ o Tab para elegir, ← / → para ajustar en pasos de 10 puntos |
+| Ajustes | Regresar a la portada o a la pausa | Volver o Esc |
 | En pausa | Reanudar / volver al menú | P / Esc |
 | Tras la derrota | Nueva incursión / volver al menú | R o Intro / Esc |
 | General | Silenciar o activar el audio | M |
@@ -62,7 +85,7 @@ Empiezas con 100 puntos de vida y una regeneración base de 2 puntos por segundo
 
 Las tres naves conservan las mallas de la versión 2D. Comparten las estadísticas de vuelo. Puedes guardar una pintura distinta para cada nave. El sorteo orbital cuesta 60 créditos por giro y el perfil empieza con 120. Una pintura repetida se convierte en créditos. Mientras sigan quedando pinturas por desbloquear, obtendrás una nueva en un máximo de tres giros.
 
-El juego guarda el perfil en `%LOCALAPPDATA%\VGI\Galaga3D-Rogue\profile.v1`. Así conserva los créditos y las pinturas al actualizar la demo. Una incursión nueva empieza en el primer sector.
+El juego guarda en `%LOCALAPPDATA%\VGI\Galaga3D-Rogue\profile.v1` las pinturas, los créditos, los récords, la dificultad y los ajustes de sonido. Al abrir un perfil de la versión anterior se recupera el progreso y se empieza en modo Normal con ambos volúmenes al 100 %.
 
 ## Compilar desde el código fuente
 
@@ -82,4 +105,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-final.ps1 
 
 El ZIP y su suma de comprobación se generan en `dist/`. La opción `-PublishCopy` los copia también en `Demo2/` para su distribución en GitHub. La simulación y las reglas de equipo están en `Game3D.cpp`, la entrada en `GameView3D.cpp` y el dibujo en `Renderer2D.cpp` y `Renderer3D.cpp`. La solución de Visual Studio está en `Entrega_Amin_VGI/entornsGrafics/Galaga3D.sln`.
 
-La nebulosa del fondo se creó con ImageGen para esta demo. Las naves, los asteroides y los proyectiles se dibujan en 3D durante la partida. El proyecto y sus pruebas se han preparado con asistencia de Codex. El [informe de verificación](Capturas_final/render-report.txt) identifica el controlador y las escenas que comprobó el ejecutable.
+La nebulosa del fondo se creó con ImageGen para esta demo. Las naves, los asteroides y los proyectiles se dibujan en 3D durante la partida. El juego suaviza sus contornos automáticamente con hasta cuatro muestras por píxel, según lo que admita la GPU. Los rótulos usan una fuente incluida en el paquete, con filtrado al cambiar de tamaño. El proyecto y sus pruebas se han preparado con asistencia de Codex. [Informe de verificación](Capturas_final/render-report.txt)

@@ -50,6 +50,9 @@ int shipSkin(const Game3D& game,int ship) {
 }
 void Renderer3D::initialize(){
     if(!GLEW_VERSION_3_3)throw std::runtime_error("Se necesita OpenGL 3.3. Usa build-demo.cmd -SoftwareRenderer para preparar el motor por software.");
+    GLint supportedSamples = 0;
+    glGetIntegerv(GL_MAX_SAMPLES, &supportedSamples);
+    sampleCount = std::min(4, supportedSamples);
     GLuint v=0,f=0;
     try{
         v=compileFile(GL_VERTEX_SHADER,L"galaga3d.vert");f=compileFile(GL_FRAGMENT_SHADER,L"galaga3d.frag");
@@ -75,7 +78,60 @@ void Renderer3D::initialize(){
         particles.initialize();hud.initialize();
     }catch(...){if(v)glDeleteShader(v);if(f)glDeleteShader(f);release();throw;}
 }
-void Renderer3D::release(){hud.release();particles.release();models.release();if(program)glDeleteProgram(program);program=0;}
+void Renderer3D::releaseSmoothTarget() {
+    if (smoothTarget) glDeleteFramebuffers(1, &smoothTarget);
+    if (smoothColor) glDeleteRenderbuffers(1, &smoothColor);
+    if (smoothDepth) glDeleteRenderbuffers(1, &smoothDepth);
+    smoothTarget = smoothColor = smoothDepth = 0;
+}
+
+int Renderer3D::beginSmoothFrame(int width, int height) {
+    if (sampleCount < 2) return -1;
+    GLint destination = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &destination);
+    if (width != targetWidth || height != targetHeight) {
+        releaseSmoothTarget();
+        targetWidth = width;
+        targetHeight = height;
+        GLint maxSize = 0;
+        glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &maxSize);
+        if (width > maxSize || height > maxSize) return -1;
+        glGenFramebuffers(1, &smoothTarget);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, smoothTarget);
+        auto attach = [&](GLuint& buffer, GLenum format, GLenum attachment) {
+            glGenRenderbuffers(1, &buffer);
+            glBindRenderbuffer(GL_RENDERBUFFER, buffer);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, sampleCount, format, width, height);
+            glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, attachment, GL_RENDERBUFFER, buffer);
+        };
+        attach(smoothColor, GL_RGBA8, GL_COLOR_ATTACHMENT0);
+        attach(smoothDepth, GL_DEPTH_COMPONENT24, GL_DEPTH_ATTACHMENT);
+        if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination);
+            releaseSmoothTarget();
+            return -1;
+        }
+    }
+    if (!smoothTarget) return -1;
+    glEnable(GL_MULTISAMPLE);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, smoothTarget);
+    return destination;
+}
+
+void Renderer3D::finishSmoothFrame(int destination) {
+    if (destination < 0) return;
+    GLint previousRead = 0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previousRead);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, smoothTarget);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination);
+    // En pantalla solo se presenta el color. Las capturas también miden la
+    // profundidad de las mallas en su propio buffer de 24 bits.
+    const GLbitfield mask = GL_COLOR_BUFFER_BIT | (destination ? GL_DEPTH_BUFFER_BIT : 0);
+    glBlitFramebuffer(0, 0, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight, mask, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, previousRead);
+}
+
+void Renderer3D::release(){releaseSmoothTarget();targetWidth=targetHeight=0;hud.release();particles.release();models.release();if(program)glDeleteProgram(program);program=0;}
 void Renderer3D::begin3D(){
     glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
     glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);
@@ -129,8 +185,9 @@ void Renderer3D::instance(const Mesh3D& mesh,const glm::mat4& model,glm::vec4 ti
 }
 void Renderer3D::draw(const Game3D& g,int width,int height){
     if(width<=0||height<=0||!program)return;
+    const int destination = beginSmoothFrame(width, height);
     const bool cockpit=g.stage==Stage::Evasion;
-    const bool presentation=g.phase==Phase::Menu||g.phase==Phase::Hangar||g.phase==Phase::Slots;
+    const bool presentation = isBaseScreen(g.phase);
     const glm::vec3 accent=sectorColor(g);
     hud.background(g,width,height);camera(presentation,g.player.x,g.playerZ,cockpit);
     if(g.rogueMode&&!presentation&&g.damageFlash>0) {
@@ -141,6 +198,15 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
     begin3D();
     if(wireframeMode)glPolygonMode(GL_FRONT_AND_BACK,GL_LINE);
     if(g.phase==Phase::Menu){
+        // La portada enmarca la malla de la nave activa. Conserva su pintura
+        // y cambia de silueta cuando el piloto regresa con otro modelo elegido.
+        auto model = transform({2.6f, .08f + .05f * std::sin(g.uiTime), 0});
+        model = glm::rotate(model, glm::radians(-28.f), glm::vec3(1,0,0));
+        model = glm::rotate(model, .32f + .13f*std::sin(g.uiTime*.46f), glm::vec3(0,1,0));
+        model = glm::rotate(model, glm::radians(-29.f), glm::vec3(0,0,1));
+        model = glm::scale(model,glm::vec3(2.65f));
+        instance(models.ships[g.selectedShip], model,glm::vec4(1),0.f,g.currentSkin());
+    }else if(g.phase==Phase::ShipSelect){
         for(int i=0;i<3;++i){
             glm::mat4 model=glm::translate(glm::mat4(1),glm::vec3((i-1)*3.f,-.05f,0));
             model=glm::rotate(model,glm::radians(-18.f),glm::vec3(1,0,0));
@@ -155,7 +221,7 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
         model=glm::rotate(model,.22f+std::sin(g.uiTime*.38f)*.25f,glm::vec3(0,1,0));
         model=glm::scale(model,glm::vec3(2.25f));
         instance(models.ships[std::clamp(g.selectedShip,0,2)],model,glm::vec4(1),0.f,g.currentSkin());
-    }else if(g.phase!=Phase::Slots){
+    }else if(!presentation){
         // Real geometry with perspective, occlusion and parallax, kept outside
         // the combat corridor. The moving stars establish forward travel.
         const float travel=std::fmod(g.time*3.f,165.f);
@@ -210,6 +276,7 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
     glBindVertexArray(0);
     if(!wireframeMode)particles.draw(g,view,projection,accent,paintFor(g.currentSkin()).accent);
     hud.overlay(g,width,height);
+    finishSmoothFrame(destination);
 }
 bool Renderer3D::verifyGpu(std::ostream& report) const{
     GLint linked=0;glGetProgramiv(program,GL_LINK_STATUS,&linked);
@@ -294,6 +361,7 @@ bool Renderer3D::verifyFraming(const Game3D& game,std::ostream& report) {
     return readable;
 }
 void Renderer3D::modelGallery(int width,int height,float angle,bool wireframe){
+    const int destination = beginSmoothFrame(width, height);
     Game3D gallery;gallery.phase=Phase::Playing;hud.background(gallery,width,height);camera(true);begin3D();
     glPolygonMode(GL_FRONT_AND_BACK,wireframe?GL_LINE:GL_FILL);
     for(int i=0;i<6;++i){
@@ -304,5 +372,6 @@ void Renderer3D::modelGallery(int width,int height,float angle,bool wireframe){
     }
     glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
     glBindVertexArray(0);glUseProgram(0);
+    finishSmoothFrame(destination);
 }
 }

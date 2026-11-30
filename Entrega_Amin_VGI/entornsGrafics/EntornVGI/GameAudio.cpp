@@ -104,7 +104,7 @@ void GameAudio::setScene(MusicScene scene) {
 
 void GameAudio::play(SoundEvent event) {
     const auto sound = static_cast<std::size_t>(event);
-    if (!device || muted || sound >= sounds.size() || sounds[sound].empty()) return;
+    if (!device || settings.muted || settings.effects == 0 || sound >= sounds.size() || sounds[sound].empty()) return;
     auto voice = std::find_if(voices.begin(), voices.end(), [](const Voice& item) { return !item.active; });
     if (voice == voices.end()) {
         voice = voices.begin() + replacementVoice;
@@ -114,9 +114,12 @@ void GameAudio::play(SoundEvent event) {
 }
 
 void GameAudio::mix(Block& block) {
-    constexpr float fadeStep = .30f / (SampleRate * .08f);
+    constexpr float musicPeak = .30f, effectPeak = .65f;
+    constexpr float fadeStep = musicPeak / (SampleRate * .08f);
+    const float musicLevel = musicPeak * (settings.music / 100.f);
+    const float effectLevel = effectPeak * (settings.effects / 100.f);
     for (auto& sample : block.samples) {
-        const float targetGain = currentScene == desiredScene && currentScene != MusicScene::Silent ? .30f : 0.f;
+        const float targetGain = currentScene == desiredScene && currentScene != MusicScene::Silent ? musicLevel : 0.f;
         musicGain += std::clamp(targetGain - musicGain, -fadeStep, fadeStep);
         if (musicGain == 0 && currentScene != desiredScene) {
             currentScene = desiredScene;
@@ -131,11 +134,12 @@ void GameAudio::mix(Block& block) {
         for (auto& voice : voices) {
             if (!voice.active) continue;
             const auto& clip = sounds[voice.sound];
-            mixed += clip[voice.position++] * .65f;
+            mixed += clip[voice.position++] * effectLevel;
             if (voice.position == clip.size()) voice.active = false;
         }
         // Soft limiting keeps coincident hits from clipping the PCM output.
-        sample = muted ? 0 : static_cast<std::int16_t>(30000.f * std::tanh(mixed / 32768.f));
+        // M conserva la posición de la música y los dos niveles elegidos.
+        sample = settings.muted ? 0 : static_cast<std::int16_t>(30000.f * std::tanh(mixed / 32768.f));
     }
 }
 

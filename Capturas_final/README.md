@@ -2,9 +2,17 @@
 
 El verificador genera estas imágenes desde el render OpenGL del juego. Para el recorrido por sectores controla la nave con movimiento, disparo y selección de mejoras. En el hangar y las pruebas de equipo también prepara estados concretos para mostrar las pinturas y los límites de las ranuras.
 
-## Elección de nave
+## Portada y sonido
+
+![Menú principal con Iniciar partida, Hangar, Ajustes y Salir](00-portada.png)
+
+En **Ajustes** puedes bajar la música y seguir oyendo los disparos, o activar el silencio general. También puedes abrir este panel durante una pausa. [Ver los controles de sonido](00-ajustes-audio.png)
+
+## Elección de nave y dificultad
 
 ![Las tres naves disponibles antes de despegar](01-final-menu.png)
+
+Antes de despegar puedes alternar entre Normal y Difícil. En el primer sector del modo difícil salen 15 naves y pueden disparar dos a la vez. El indicador de amenaza comienza en 2 y sube a 3 tras derrotar al primer jefe. [Ver el modo difícil en vuelo](35-modo-dificil.png)
 
 En el [hangar](04-hangar-original.png) puedes ver la nave elegida y cambiarle la pintura. El verificador abre las nueve pinturas para comparar el resultado. En la galería aparecen [Ion Cian](05-skin-1.png), [Amatista](05-skin-4.png), [Supernova](05-skin-8.png) y [la pintura equipada](11-hangar-equipped.png). Las [mallas de frente](32-original-geometry.png) y [en ángulo](33-original-geometry-side.png) muestran la forma de las naves con su geometría original.
 

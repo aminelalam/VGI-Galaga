@@ -36,6 +36,7 @@ void CEntornVGIView::OnGameEnvironment() {
     Invalidate(FALSE);
 }
 void CEntornVGIView::OnKillFocus(CWnd* next) {
+    EndVolumeDrag();
     if (game.phase == galaga::Phase::Playing) game.pause();
     ClearGameInput();
     CView::OnKillFocus(next);
@@ -53,7 +54,7 @@ BOOL CEntornVGIView::PreTranslateMessage(MSG* message) {
     if (demoMode && (message->message == WM_KEYDOWN || message->message == WM_KEYUP)) {
         const UINT key = static_cast<UINT>(message->wParam);
         if (key == 'A' || key == 'D' || key == 'W' || key == 'S' || key == 'Q' || key == 'E' ||
-            key == 'H' || key == 'T' || key == 'M' || key == VK_F2 ||
+            key == 'H' || key == 'T' || key == 'M' || key == 'O' || key == VK_TAB || key == VK_F2 ||
             key == VK_LEFT || key == VK_RIGHT || key == VK_UP || key == VK_DOWN || key == VK_SPACE ||
             key == 'P' || key == 'R' || key == '1' || key == '2' || key == '3' || key == '4' ||
             key == VK_RETURN || key == VK_ESCAPE) {
@@ -72,26 +73,57 @@ void CEntornVGIView::GameKeyDown(UINT key, UINT flags) {
 }
 
 void CEntornVGIView::GameCommand(UINT key) {
-    using galaga::Phase;
+    using namespace galaga;
     const auto phase = game.phase;
     if (key == VK_F10) { if (demoMode) OnGameEnvironment(); else OnGameDemo(); }
-    else if (key == 'M') gameAudio.setMuted(!gameAudio.isMuted());
+    else if (key == 'M') {
+        auto audio = game.profile.audio;
+        audio.muted = !audio.muted;
+        game.profile.setAudio(audio);
+        gameAudio.setSettings(game.profile.audio);
+    }
     else if (key == VK_F2) gameRenderer.toggleWireframe();
-    else if (phase == Phase::Menu || phase == Phase::Hangar) {
+    else if (phase == Phase::Menu) {
+        if (key == VK_UP || key == 'W') game.menuFocus = (game.menuFocus + ui::HomeCount - 1) % ui::HomeCount;
+        else if (key == VK_DOWN || key == 'S' || key == VK_TAB) game.menuFocus = (game.menuFocus + 1) % ui::HomeCount;
+        else if (key == 'H') game.openHangar();
+        else if (key == 'T') game.openSlots();
+        else if (key == 'O') game.openSettings();
+        else if (key == VK_RETURN || key == VK_SPACE) {
+            switch (game.menuFocus) {
+            case ui::Play: game.phase = Phase::ShipSelect; break;
+            case ui::Hangar: game.openHangar(); break;
+            case ui::Audio: game.openSettings(); break;
+            case ui::Exit: AfxGetMainWnd()->PostMessage(WM_CLOSE); break;
+            }
+        }
+    } else if (phase == Phase::Settings) {
+        if (key == VK_ESCAPE || (key == VK_RETURN && game.settingsFocus == ui::Back)) game.closePanel();
+        else if (key == VK_UP || key == 'W') game.settingsFocus = (game.settingsFocus + ui::AudioCount - 1) % ui::AudioCount;
+        else if (key == VK_DOWN || key == 'S' || key == VK_TAB) game.settingsFocus = (game.settingsFocus + 1) % ui::AudioCount;
+        else if (key == VK_LEFT || key == VK_RIGHT || key == 'A' || key == 'D' || key == VK_RETURN || key == VK_SPACE) {
+            if (game.settingsFocus == ui::Mute) GameCommand('M');
+            else if (game.settingsFocus < ui::Mute && key != VK_RETURN && key != VK_SPACE) {
+                const int value = game.settingsFocus == ui::Music ? game.profile.audio.music : game.profile.audio.effects;
+                SetGameVolume(game.settingsFocus, value + ((key == VK_LEFT || key == 'A') ? -10 : 10));
+            }
+        }
+    } else if (phase == Phase::ShipSelect || phase == Phase::Hangar) {
         if (key >= '1' && key <= '3') game.selectShip(int(key - '1'));
         else if (key == VK_LEFT || key == 'A') game.selectShip((game.selectedShip + 2) % 3);
         else if (key == VK_RIGHT || key == 'D') game.selectShip((game.selectedShip + 1) % 3);
         else if (key == VK_RETURN) { game.startRun(nextRunSeed()); ClearGameInput(); }
-        else if (key == 'H' && phase == Phase::Menu) game.openHangar();
+        else if (key == VK_TAB) game.selectDifficulty(game.profile.difficulty == Difficulty::Normal ? Difficulty::Hard : Difficulty::Normal);
+        else if (key == 'H' && phase == Phase::ShipSelect) game.openHangar();
         else if (key == 'T') game.openSlots();
         else if (phase == Phase::Hangar && (key == 'Q' || key == 'E')) game.cycleSkin(key == 'Q' ? -1 : 1);
-        else if (phase == Phase::Hangar && key == VK_ESCAPE) game.closePanel();
+        else if (key == VK_ESCAPE) game.closePanel();
     } else if (phase == Phase::Slots) {
         if (key == VK_RETURN || key == VK_SPACE) game.spinSlots();
         else if (key == VK_ESCAPE) game.closePanel();
         else if (key == 'H' && !game.slotSpinning) {
             game.closePanel();
-            if (game.phase == Phase::Menu) game.openHangar();
+            if (game.phase != Phase::Hangar) game.openHangar();
         }
     } else if (phase == Phase::Upgrade) {
         if (key >= '1' && key <= '3') game.chooseUpgrade(int(key - '1'));
@@ -103,13 +135,33 @@ void CEntornVGIView::GameCommand(UINT key) {
         else if (key == 'P' || key == VK_ESCAPE) { game.pause(); ClearGameInput(); }
     } else if (phase == Phase::Paused) {
         if (key == 'P') { game.pause(); ClearGameInput(); }
+        else if (key == 'O') game.openSettings();
         else if (key == VK_ESCAPE) { game.returnToMenu(); ClearGameInput(); }
     } else if (phase == Phase::Victory || phase == Phase::Defeat) {
         if (key == 'R' || key == VK_RETURN) { game.startRun(nextRunSeed()); ClearGameInput(); }
         else if (key == VK_ESCAPE) { game.returnToMenu(); ClearGameInput(); }
     }
+    if (phase == Phase::Settings && (game.phase != Phase::Settings || !demoMode)) EndVolumeDrag();
     SaveRogueProfile();
     Invalidate(FALSE);
+}
+
+void CEntornVGIView::SetGameVolume(int row, int level) {
+    auto next = game.profile.audio;
+    if (row == galaga::ui::Music) next.music = level;
+    else next.effects = level;
+    const int previousEffects = game.profile.audio.effects;
+    game.profile.setAudio(next);
+    gameAudio.setSettings(game.profile.audio);
+    if (previousEffects != game.profile.audio.effects) gameAudio.play(galaga::SoundEvent::Shot);
+    SaveRogueProfile();
+    Invalidate(FALSE);
+}
+
+void CEntornVGIView::EndVolumeDrag() {
+    if (draggingVolume < 0) return;
+    draggingVolume = -1;
+    if (GetCapture() == this) ReleaseCapture();
 }
 
 bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
@@ -121,6 +173,18 @@ bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
     const int top = client.Height() - view.height - view.bottom;
     const float x = (point.x - view.left) * 1280.f / view.width;
     const float y = (point.y - top) * 720.f / view.height;
+    auto volumeAtPointer = [&](int row) {
+        const auto bar = ui::volumeTrack(row);
+        const float fraction = std::clamp((x - bar.x) / bar.w, 0.f, 1.f);
+        SetGameVolume(row, int(std::round(fraction * 10)) * 10);
+    };
+    if (draggingVolume >= 0) {
+        if (!activate && game.phase == Phase::Settings && GetCapture() == this) {
+            volumeAtPointer(draggingVolume);
+            return true;
+        }
+        EndVolumeDrag();
+    }
 
     // Cada botón comparte la orden del teclado. Un clic no deja una tecla
     // pulsada al empezar el vuelo ni al cerrar la pantalla de recompensas.
@@ -131,9 +195,47 @@ bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
     };
     switch (game.phase) {
     case Phase::Menu:
+        for (int i = 0; i < ui::HomeCount; ++i) {
+            if (!ui::homeButton(i).contains(x, y)) continue;
+            game.menuFocus = i;
+            if (activate) GameCommand(VK_RETURN);
+            return true;
+        }
+        return false;
+    case Phase::Settings:
+        for (int row : {ui::Music, ui::Effects}) {
+            if (!ui::audioRow(row).contains(x, y)) continue;
+            game.settingsFocus = row;
+            if (button(ui::lessVolume(row), VK_LEFT) || button(ui::moreVolume(row), VK_RIGHT)) return true;
+            const auto bar = ui::volumeTrack(row);
+            if (!bar.contains(x,y)) return false;
+            if (activate) {
+                draggingVolume = row;
+                SetCapture();
+                volumeAtPointer(row);
+            }
+            return true;
+        }
+        if (ui::audioRow(ui::Mute).contains(x,y)) {
+            game.settingsFocus = ui::Mute;
+            return button(ui::audioRow(ui::Mute), 'M');
+        }
+        if (ui::audioBack.contains(x,y)) game.settingsFocus = ui::Back;
+        return button(ui::audioBack, VK_ESCAPE);
+    case Phase::ShipSelect:
+        for (int index = 0; index < 2; ++index) {
+            if (!ui::difficultyButton(index).contains(x, y)) continue;
+            if (activate) {
+                game.selectDifficulty(index == 0 ? Difficulty::Normal : Difficulty::Hard);
+                SaveRogueProfile();
+                Invalidate(FALSE);
+            }
+            return true;
+        }
         for (int ship = 0; ship < 3; ++ship)
             if (button(ui::shipCard(ship), '1' + ship)) return true;
-        return button(ui::launch, VK_RETURN) || button(ui::hangar, 'H') || button(ui::slots, 'T');
+        return button(ui::launch, VK_RETURN) || button(ui::hangar, 'H') || button(ui::slots, 'T') ||
+            button(ui::selectorBack, VK_ESCAPE);
     case Phase::Hangar:
         for (int skin = 0; skin < Game3D::SkinCount; ++skin) {
             if (game.skinUnlocked(skin) && ui::paint(skin).contains(x, y)) {
@@ -151,6 +253,8 @@ bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
     case Phase::Slots:
         return !game.slotSpinning && (button(ui::spin, VK_RETURN)
             || button(ui::slotsHangar, 'H') || button(ui::slotsBack, VK_ESCAPE));
+    case Phase::Paused:
+        return button(ui::resume, 'P') || button(ui::pauseSettings, 'O') || button(ui::abandon, VK_ESCAPE);
     case Phase::Upgrade: {
         const int count = int(game.offers.size() -
             std::count(game.offers.begin(), game.offers.end(), ModuleType::None));
@@ -167,8 +271,7 @@ void CEntornVGIView::GameTick() {
     const auto now = std::chrono::steady_clock::now();
     const double elapsed = std::chrono::duration<double>(now - gameClock).count();
     gameClock = now;
-    const bool base = game.phase == Phase::Menu || game.phase == Phase::Hangar ||
-        game.phase == Phase::Slots || game.phase == Phase::Upgrade;
+    const bool base = galaga::isBaseScreen(game.phase) || game.phase == Phase::Upgrade;
     gameAudio.setScene(!demoMode ? galaga::MusicScene::Silent : base ? galaga::MusicScene::Menu :
         game.phase == Phase::Playing ? galaga::MusicScene::Combat : galaga::MusicScene::Silent);
     gameAudio.tick();

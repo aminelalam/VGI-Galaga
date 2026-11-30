@@ -421,23 +421,77 @@ void checkRoguelike() {
     check(bounded && difficulty.profile.bestLevel == 1000,
         "one thousand incremental sectors keep the repeating stage structure and reachable bounded formations");
 
-    Game3D natural;
-    natural.startRun(0xC0FFEE);
-    natural.selectWeapon(2);
-    bool reachedBoss = false, reachedEvasion = false;
-    for (int tick = 0; tick < 60 * 300 && natural.phase != Phase::Defeat && natural.level < 6; ++tick) {
-        reachedBoss |= natural.stage == Stage::Boss;
-        reachedEvasion |= natural.stage == Stage::Evasion;
-        if (natural.phase == Phase::Upgrade) {
-            int choice = 0;
-            for (int i = 0; i < 3; ++i) if (natural.offers[i] == ModuleType::Damage) choice = i;
-            natural.chooseUpgrade(choice);
-            natural.selectWeapon(natural.stage == Stage::Boss ? 1 : 2);
-        } else natural.update(pilot(natural));
+    Game3D normal, hard;
+    hard.selectDifficulty(Difficulty::Hard);
+    normal.startRun(318);
+    hard.startRun(318);
+    check(normal.threatCycle() == 1 && normal.remaining() == 12 &&
+          hard.threatCycle() == 2 && hard.remaining() == 15 && hard.level == 1,
+          "hard opens at sector one with fifteen enemies; normal opens with twelve");
+    hard.selectDifficulty(Difficulty::Normal);
+    hard.pause();
+    hard.selectDifficulty(Difficulty::Normal);
+    hard.pause();
+    check(hard.profile.difficulty == Difficulty::Hard && hard.threatCycle() == 2,
+          "pressure is fixed during flight and pause");
+    ticks(normal, 230);
+    ticks(hard, 230);
+    check(normal.bullets.size() == 1 && hard.bullets.size() == 2 &&
+          std::abs(hard.bullets[0].pos.x - hard.bullets[1].pos.x) > 1.f,
+          "the opening hard volley comes from two distinct ships");
+    // Con una sola nave en pie, la segunda posición de la salva debe quedar vacía.
+    hard.startRun(318);
+    for (std::size_t i = 1; i < hard.enemies.size(); ++i) hard.enemies[i].alive = false;
+    ticks(hard, 230);
+    check(hard.bullets.size() == 1, "last hard-mode opponent fires only once per volley");
+    for (int sector = 1; sector < 4; ++sector) {
+        clearSector(normal);
+        clearSector(hard);
+        normal.skipUpgrade();
+        hard.skipUpgrade();
+        if (sector == 2) {
+            check(normal.stage == Stage::Evasion && hard.stage == Stage::Evasion &&
+                  normal.stageDuration == 10.f && hard.stageDuration == 11.5f,
+                  "both modes reach the cockpit on sector three with different survival times");
+        }
     }
-    std::cout << "ROGUE PILOT level=" << natural.level << " health=" << natural.health << " credits=" << natural.profile.credits << '\n';
-    check(natural.level >= 6 && natural.health > 0 && reachedBoss && reachedEvasion,
-        "ordinary inputs and upgrade selections complete combat evasion boss and a harder second cycle");
+    check(normal.bossMaxHealth == 36 && hard.bossMaxHealth == 54 && hard.stage == Stage::Boss,
+          "first boss has 36 hull on normal and 54 on hard");
+    clearSector(hard);
+    hard.skipUpgrade();
+    check(hard.level == 5 && hard.threatCycle() == 3 && hard.remaining() == 18,
+          "completing the hard boss raises pressure again and starts a new formation");
+    hard.startRun(850);
+    check(hard.level == 1 && hard.threatCycle() == 2 && hard.remaining() == 15,
+          "retry keeps the chosen difficulty and resets sector progression");
+    hard.returnToMenu();
+    hard.selectDifficulty(Difficulty::Normal);
+    hard.startRun(850);
+    check(hard.threatCycle() == 1 && hard.remaining() == 12,
+          "changing back to normal at the menu restores the original opening wave");
+
+    for (const Difficulty mode : {Difficulty::Normal, Difficulty::Hard}) {
+        Game3D natural;
+        natural.selectDifficulty(mode);
+        natural.startRun(0xC0FFEE);
+        natural.selectWeapon(2);
+        bool reachedBoss = false, reachedEvasion = false;
+        for (int tick = 0; tick < 60 * 300 && natural.phase != Phase::Defeat && natural.level < 6; ++tick) {
+            reachedBoss |= natural.stage == Stage::Boss;
+            reachedEvasion |= natural.stage == Stage::Evasion;
+            if (natural.phase == Phase::Upgrade) {
+                int choice = 0;
+                for (int i = 0; i < 3; ++i) if (natural.offers[i] == ModuleType::Damage) choice = i;
+                natural.chooseUpgrade(choice);
+                natural.selectWeapon(natural.stage == Stage::Boss ? 1 : 2);
+            } else natural.update(pilot(natural));
+        }
+        std::cout << "ROGUE PILOT " << (mode == Difficulty::Hard ? "hard" : "normal")
+                  << " level=" << natural.level << " health=" << natural.health << " credits=" << natural.profile.credits << '\n';
+        check(natural.level >= 6 && natural.health > 0 && reachedBoss && reachedEvasion,
+              mode == Difficulty::Hard ? "hard pilot clears two formations, the corridor, the boss and sector five" :
+              "normal pilot clears two formations, the corridor, the boss and sector five");
+    }
     Game3D idle;
     idle.startRun(42);
     ticks(idle, 60 * 90);

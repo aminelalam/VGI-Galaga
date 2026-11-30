@@ -706,9 +706,9 @@ int CEntornVGIView::OnCreate(LPCREATESTRUCT lpCreateStruct)
         profilePersistenceReady=true;
         savedProfileRevision=game.profile.revision;
         savedRogueRecord=game.bestScore;
-    }
-    if(CString(GetCommandLineW()).Find(L"/verify-render")<0)
+        gameAudio.setSettings(game.profile.audio);
         gameAudio.initialize(galaga::Renderer2D::executableDirectory()/L"Recursos_Galaga3D"/L"audio");
+    }
     ClearGameInput();SetTimer(45003,16,nullptr);
     wglMakeCurrent(nullptr,nullptr);
     return 0;
@@ -3313,7 +3313,7 @@ void CEntornVGIView::OnLButtonDown(UINT nFlags, CPoint point)
 // OnLButtonUp: Funció que es crida quan deixem d'apretar el botó esquerra del mouse.
 void CEntornVGIView::OnLButtonUp(UINT nFlags, CPoint point)
 {
-    if (demoMode) return;
+    if (demoMode) { EndVolumeDrag(); return; }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 // Entorn VGI: Desactivem flag m_ButoEAvall quan deixem d'apretar botó esquerra del mouse.
 	m_ButoEAvall = false;

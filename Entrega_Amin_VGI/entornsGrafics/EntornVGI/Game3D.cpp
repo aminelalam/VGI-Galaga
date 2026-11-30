@@ -15,7 +15,10 @@ std::uint32_t randomNext(std::uint32_t& state) {
 }
 
 int difficultyCycle(const Game3D& game) {
-    return game.rogueMode ? std::clamp((game.level - 1) / 4, 0, 20) : 0;
+    // Cada jefe cierra cuatro sectores. En difícil la formación inicial ya tiene
+    // la presión del segundo ciclo, aunque la incursión siga empezando en el sector 1.
+    const int completedCycles = (std::max(game.level, 1) - 1) / 4;
+    return std::min(completedCycles + (game.profile.difficulty == Difficulty::Hard ? 1 : 0), 20);
 }
 
 Point3 formationPosition(const Enemy& enemy, float time) {
@@ -144,6 +147,17 @@ void Game3D::updateEquipment() {
     regenRate = 2.f + 1.1f * modulePower(ModuleType::Regen);
 }
 
+int Game3D::threatCycle() const {
+    return difficultyCycle(*this) + 1;
+}
+
+void Game3D::selectDifficulty(Difficulty mode) {
+    if (phase != Phase::Menu && phase != Phase::ShipSelect && phase != Phase::Hangar) return;
+    if (mode == profile.difficulty || (mode != Difficulty::Normal && mode != Difficulty::Hard)) return;
+    profile.difficulty = mode;
+    ++profile.revision;
+}
+
 void Game3D::startRun(std::uint32_t seed) {
     reset();
     rogueMode = true;
@@ -220,13 +234,21 @@ void Game3D::skipUpgrade() {
 }
 
 void Game3D::openHangar() {
-    if (phase != Phase::Menu) return;
+    if (phase != Phase::Menu && phase != Phase::ShipSelect) return;
+    hangarReturn = phase;
     phase = Phase::Hangar;
     statusMessage = "ELIGE UNA PINTURA PARA TU NAVE";
 }
 
+void Game3D::openSettings() {
+    if (phase != Phase::Menu && phase != Phase::Paused) return;
+    panelReturn = phase;
+    settingsFocus = 0;
+    phase = Phase::Settings;
+}
+
 void Game3D::openSlots() {
-    if (phase != Phase::Menu && phase != Phase::Hangar) return;
+    if (phase != Phase::Menu && phase != Phase::ShipSelect && phase != Phase::Hangar) return;
     panelReturn = phase;
     phase = Phase::Slots;
     slotRewardSkin = -1;
@@ -238,9 +260,10 @@ void Game3D::openSlots() {
 void Game3D::closePanel() {
     if (phase == Phase::Slots) {
         if (slotSpinning) { statusMessage = "ESPERA A QUE TERMINEN LOS RODILLOS"; return; }
-        phase = panelReturn == Phase::Hangar ? Phase::Hangar : Phase::Menu;
-        panelReturn = Phase::Menu;
-    } else if (phase == Phase::Hangar) phase = Phase::Menu;
+        phase = panelReturn;
+    } else if (phase == Phase::Settings) phase = panelReturn;
+    else if (phase == Phase::Hangar) phase = hangarReturn;
+    else if (phase == Phase::ShipSelect) phase = Phase::Menu;
 }
 
 void Game3D::cycleSkin(int direction) {
@@ -358,7 +381,8 @@ void Game3D::returnToMenu() {
 }
 
 void Game3D::selectShip(int ship) {
-    if ((phase == Phase::Menu || phase == Phase::Hangar) && ship >= 0 && ship < 3) selectedShip = ship;
+    if ((phase == Phase::Menu || phase == Phase::ShipSelect || phase == Phase::Hangar) &&
+        ship >= 0 && ship < 3) selectedShip = ship;
 }
 
 void Game3D::selectWeapon(int index) {
@@ -633,8 +657,12 @@ void Game3D::moveEnemies(float dt) {
     }
     enemyFireClock -= dt;
     if (enemyFireClock <= 0) {
-        for (std::size_t offset = 0; offset < enemies.size(); ++offset) {
-            const std::size_t index = (nextAttacker + offset) % enemies.size();
+        // Una pareja dispara desde dos posiciones reales de la formación. Guardamos
+        // el punto de partida antes de girar el turno para no contar dos veces al último rival.
+        int attackersLeft = rogueMode && stage == Stage::Combat && profile.difficulty == Difficulty::Hard ? 2 : 1;
+        const std::size_t firstAttacker = nextAttacker;
+        for (std::size_t offset = 0; offset < enemies.size() && attackersLeft > 0; ++offset) {
+            const std::size_t index = (firstAttacker + offset) % enemies.size();
             const auto& enemy = enemies[index];
             if (!enemy.alive || enemy.timer < 0 || enemy.phase == EnemyPhase::Entering) continue;
             if (enemy.type == 2) {
@@ -645,7 +673,7 @@ void Game3D::moveEnemies(float dt) {
                 fireEnemy(enemy);
             }
             nextAttacker = static_cast<int>((index + 1) % enemies.size());
-            break;
+            --attackersLeft;
         }
         enemyFireClock = stage == Stage::Boss ? 1.9f : 2.6f - wave * .3f;
         if (rogueMode) enemyFireClock = std::max(.8f, enemyFireClock / (1.f + .1f * difficultyCycle(*this)));

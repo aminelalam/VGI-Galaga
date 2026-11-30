@@ -53,6 +53,9 @@ public:
     void ClearGameInput();
     void GameKeyDown(UINT key, UINT flags);
     void GameCommand(UINT key);
+    void SetGameVolume(int row, int level);
+    int draggingVolume = -1;
+    void EndVolumeDrag();
     bool GamePointer(CPoint point, bool activate);
     void GameTick();
     void SaveRogueProfile();

@@ -15,6 +15,7 @@ public:
     bool verifyLighting(std::ostream&);
     unsigned int uploadCount() const {return models.uploadCount();}
     unsigned int drawCount() const {return draws;}
+    int samplesPerPixel() const { return smoothTarget ? sampleCount : 1; }
     std::size_t particleCount() const {return particles.lastCount();}
     void toggleWireframe() { wireframeMode=!wireframeMode; }
     // Same geometry and shader, different camera: verifies real solid models.
@@ -31,6 +32,11 @@ private:
     glm::mat4 view{1},projection{1};
     glm::vec3 eye{0,-4.5f,22};
     bool wireframeMode=false;
+    unsigned int smoothTarget=0, smoothColor=0, smoothDepth=0;
+    int targetWidth=0, targetHeight=0, sampleCount=1;
+    int beginSmoothFrame(int width, int height);
+    void finishSmoothFrame(int destination);
+    void releaseSmoothTarget();
     void begin3D();
     void camera(bool menu,float playerX=0,float playerZ=0,bool cockpit=false);
     void instance(const Mesh3D&,const glm::mat4&,glm::vec4 tint=glm::vec4(1),float emission=0,int skin=0);

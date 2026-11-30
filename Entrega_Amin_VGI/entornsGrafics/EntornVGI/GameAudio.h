@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameAudioSettings.h"
 #include <windows.h>
 #include <mmsystem.h>
 #include <array>
@@ -25,8 +26,7 @@ public:
     void setScene(MusicScene scene);
     void play(SoundEvent event);
     void tick();
-    void setMuted(bool value) { muted = value; }
-    bool isMuted() const { return muted; }
+    void setSettings(const AudioSettings& value) { settings = value; }
     bool available() const { return device != nullptr; }
     void release() noexcept;
 
@@ -54,7 +54,7 @@ private:
     std::size_t musicPosition = 0;
     std::size_t replacementVoice = 0;
     float musicGain = 0;
-    bool muted = false;
+    AudioSettings settings;
 
     static Clip readWav(const std::filesystem::path& path);
     void mix(Block& block);

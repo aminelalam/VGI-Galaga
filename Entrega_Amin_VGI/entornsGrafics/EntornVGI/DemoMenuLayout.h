@@ -21,6 +21,20 @@ struct Rect {
     }
 };
 
+enum HomeItem { Play, Hangar, Audio, Exit, HomeCount };
+constexpr Rect homeButton(int index) { return {112, 268.f + 68 * index, 405, 56}; }
+inline constexpr Rect selectorBack{48, 76, 150, 44};
+constexpr Rect difficultyButton(int index) { return {459.f + 185 * index, 151, 177, 42}; }
+enum AudioRow { Music, Effects, Mute, Back, AudioCount };
+constexpr Rect audioRow(int index) { return {212, 211.f + 99 * index, 856, 80}; }
+constexpr Rect lessVolume(int row) { return {557, audioRow(row).y + 19, 44, 42}; }
+constexpr Rect volumeTrack(int row) { return {621, audioRow(row).y + 18, 233, 44}; }
+constexpr Rect moreVolume(int row) { return {874, audioRow(row).y + 19, 44, 42}; }
+inline constexpr Rect audioBack{212, 566, 272, 49};
+inline constexpr Rect resume{348, 350, 282, 48};
+inline constexpr Rect pauseSettings{650, 350, 282, 48};
+inline constexpr Rect abandon{418, 431, 444, 45};
+
 constexpr Rect shipCard(int index) { return {215.f + 300 * index, 238, 250, 265}; }
 inline constexpr Rect launch{385, 548, 510, 53};
 inline constexpr Rect hangar{235, 617, 300, 38};

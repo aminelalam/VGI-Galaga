@@ -1,4 +1,6 @@
 #pragma once
+#include "GameAudioSettings.h"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -7,8 +9,13 @@
 namespace galaga {
 inline constexpr float EnemyHitRadius = .76f;
 struct Vec2 { float x = 0, y = 0; };
-enum class Phase { Menu, Playing, Paused, Victory, Defeat, Upgrade, Hangar, Slots };
+enum class Phase { Menu, Playing, Paused, Victory, Defeat, Upgrade, Hangar, Slots, ShipSelect, Settings };
+inline bool isBaseScreen(Phase phase) {
+    return phase == Phase::Menu || phase == Phase::ShipSelect || phase == Phase::Hangar ||
+        phase == Phase::Slots || phase == Phase::Settings;
+}
 enum class Stage { Combat, Evasion, Boss };
+enum class Difficulty { Normal, Hard };
 enum class Weapon { Single, Double, Triple, Missile };
 enum class ModuleType { None, Damage, FireRate, Regen, Hull, Armour, Engine, Missile };
 struct ModuleSlot { ModuleType type = ModuleType::None; int tier = 0; };
@@ -17,8 +24,18 @@ struct PlayerProfile {
     std::uint32_t unlockedSkins = 1;
     std::array<int, 3> selectedSkins{};
     int bestLevel = 0, runs = 0, spins = 0, pity = 0;
+    Difficulty difficulty = Difficulty::Normal;
     std::uint32_t rngState = 0xA17E5u;
+    AudioSettings audio;
     unsigned revision = 0;
+
+    void setAudio(AudioSettings next) {
+        next.music = std::clamp(next.music, 0, 100);
+        next.effects = std::clamp(next.effects, 0, 100);
+        if (audio.music == next.music && audio.effects == next.effects && audio.muted == next.muted) return;
+        audio = next;
+        ++revision;
+    }
 };
 enum class EnemyPhase { Entering, Formation, Warning, Diving, Returning };
 struct Input {
@@ -85,6 +102,7 @@ public:
     static constexpr int SkinCount = 9, SlotCost = 60;
     static constexpr int MaxModuleTier = 5;
     Phase phase = Phase::Menu;
+    int menuFocus = 0, settingsFocus = 0;
     Stage stage = Stage::Combat;
     Weapon weapon = Weapon::Single;
     Vec2 player{0, -4}, previousPlayer{0, -4};
@@ -114,9 +132,12 @@ public:
     std::vector<Obstacle> obstacles;
     void reset();
     void startRun(std::uint32_t seed);
+    void selectDifficulty(Difficulty mode);
+    int threatCycle() const;
     void chooseUpgrade(int index);
     void skipUpgrade();
     void openHangar();
+    void openSettings();
     void openSlots();
     void closePanel();
     void cycleSkin(int direction);
@@ -159,6 +180,7 @@ private:
     void addEffect(Vec2 pos, float z, bool playerHit, float size);
     std::uint32_t runRng = 1;
     Phase panelReturn = Phase::Menu;
+    Phase hangarReturn = Phase::Menu;
     void startSector();
     void finishSector();
     void updateEquipment();

@@ -96,7 +96,7 @@ void main() {
     void draw(const Game3D& game, const glm::mat4& view, const glm::mat4& projection,
               glm::vec3 accent, glm::vec3 engineColor) {
         count = 0;
-        const bool presentation = game.phase == Phase::Menu || game.phase == Phase::Hangar || game.phase == Phase::Slots;
+        const bool presentation = isBaseScreen(game.phase);
         if (presentation) buildPresentation(game, accent);
         else buildWorld(game, accent, engineColor);
         if (!count || !program) return;

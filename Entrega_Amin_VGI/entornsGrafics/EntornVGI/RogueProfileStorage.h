@@ -45,6 +45,19 @@ inline bool loadRogueProfile(Game3D& game, const std::filesystem::path& file) no
         if (!(values >> profile.credits >> profile.unlockedSkins >> profile.bestLevel >> profile.runs
               >> profile.spins >> profile.pity >> profile.rngState >> record
               >> profile.selectedSkins[0] >> profile.selectedSkins[1] >> profile.selectedSkins[2])) return false;
+        // Los perfiles de la demo anterior terminan en la tercera pintura.
+        // El progreso ocupa las mismas posiciones en ambas versiones.
+        values >> std::ws;
+        if (!values.eof()) {
+            int difficulty = 0;
+            if (!(values >> profile.audio.music >> profile.audio.effects >> profile.audio.muted >> difficulty)) return false;
+            if (profile.audio.music < 0 || profile.audio.music > 100 ||
+                profile.audio.effects < 0 || profile.audio.effects > 100 ||
+                (difficulty != int(Difficulty::Normal) && difficulty != int(Difficulty::Hard))) return false;
+            profile.difficulty = static_cast<Difficulty>(difficulty);
+            values >> std::ws;
+            if (!values.eof()) return false;
+        }
         if (profile.credits < 0 || profile.credits > 1000000000 || profile.bestLevel < 0 || profile.bestLevel > 1000000
             || profile.runs < 0 || profile.spins < 0 || profile.pity < 0 || profile.pity > 2 || record < 0) return false;
         profile.unlockedSkins = (profile.unlockedSkins & ((1u << Game3D::SkinCount) - 1u)) | 1u;
@@ -67,7 +80,8 @@ inline bool saveRogueProfile(const Game3D& game, const std::filesystem::path& fi
         std::ostringstream data;
         data << p.credits << ' ' << p.unlockedSkins << ' ' << p.bestLevel << ' ' << p.runs << ' '
              << p.spins << ' ' << p.pity << ' ' << p.rngState << ' ' << game.bestScore << ' '
-             << p.selectedSkins[0] << ' ' << p.selectedSkins[1] << ' ' << p.selectedSkins[2];
+             << p.selectedSkins[0] << ' ' << p.selectedSkins[1] << ' ' << p.selectedSkins[2] << ' '
+             << p.audio.music << ' ' << p.audio.effects << ' ' << p.audio.muted << ' ' << int(p.difficulty);
         const std::string payload = data.str();
         const auto temporary = std::filesystem::path(file.wstring() + L".tmp");
         {

@@ -139,7 +139,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
                 throw std::runtime_error("PNG capture failed: "+name);
             std::vector<float> z(size_t(width)*height);glReadPixels(0,0,width,height,GL_DEPTH_COMPONENT,GL_FLOAT,z.data());
             const auto written=std::count_if(z.begin(),z.end(),[](float v){return v<.99999f;});
-            if(gallery||game.phase==Phase::Menu||game.phase==Phase::Hangar||game.phase==Phase::Playing)
+            if(gallery||game.phase==Phase::Menu||game.phase==Phase::ShipSelect||game.phase==Phase::Hangar||game.phase==Phase::Playing)
                 if(written<30)throw std::runtime_error("solid geometry did not write depth: "+name);
             report<<"PASS "<<name<<" "<<width<<"x"<<height<<"; "<<written<<" depth pixels; origin="<<origin<<"\n";
             return hash(data);
@@ -163,15 +163,19 @@ bool CEntornVGIView::VerifyDemoRendering() {
             if (!demoMode) throw std::runtime_error("F10 did not restore the game");
             report << "PASS F10 opens the teaching layout and returns to the demo\n";
         }
-        auto clickHud = [&](float x, float y) {
+        auto clientPoint = [&](float x, float y) {
             CRect client;
             GetClientRect(&client);
             const auto view = ui::fitViewport(client.Width(), client.Height());
             const int top = client.Height() - view.bottom - view.height;
-            CPoint point(view.left + int(x * view.width / 1280), top + int(y * view.height / 720));
+            return CPoint(view.left + int(x * view.width / 1280), top + int(y * view.height / 720));
+        };
+        auto clickHud = [&](float x, float y) {
+            const CPoint point = clientPoint(x, y);
             OnLButtonDown(MK_LBUTTON, point);
             OnLButtonUp(0, point);
         };
+        auto clickButton = [&](ui::Rect box) { clickHud(box.x + box.w / 2, box.y + box.h / 2); };
         AfxGetMainWnd()->SendMessage(WM_COMMAND,ID_FILE_NEW);
         int documentCount=0;
         POSITION templates=AfxGetApp()->GetFirstDocTemplatePosition();
@@ -182,19 +186,61 @@ bool CEntornVGIView::VerifyDemoRendering() {
         }
         if(documentCount!=1)throw std::runtime_error("New created a second independent game profile");
         report<<"PASS MFC New reuses the single game document\n";
-        game=Game3D{};ClearGameInput();capture("01-final-menu");
+        game = Game3D{};
+        ClearGameInput();
+        origin = "normal menu input on a fresh profile";
+        capture("00-portada");
+        if (gameRenderer.samplesPerPixel() < 2) throw std::runtime_error("no multisampling on the verification target");
+        report << "PASS multisample rendering: " << gameRenderer.samplesPerPixel() << " samples per pixel\n";
+        key(VK_DOWN); key(VK_DOWN); key(VK_RETURN);
+        if (game.phase != Phase::Settings) throw std::runtime_error("settings keyboard navigation failed");
+        key(VK_LEFT);
+        clickButton(ui::lessVolume(ui::Effects));
+        clickButton(ui::lessVolume(ui::Effects));
+        const auto track = ui::volumeTrack(ui::Music);
+        const auto dragStart = clientPoint(track.x + .8f * track.w, track.y + track.h / 2);
+        const auto dragEnd = clientPoint(track.x + .6f * track.w, track.y + track.h / 2);
+        OnLButtonDown(MK_LBUTTON, dragStart);
+        OnMouseMove(MK_LBUTTON, dragEnd);
+        OnLButtonUp(0, dragEnd);
+        if (game.profile.audio.music != 60 || game.profile.audio.effects != 80)
+            throw std::runtime_error("music slider drag or independent effect volume failed");
+        clickButton(ui::audioRow(ui::Mute));
+        if (!game.profile.audio.muted) throw std::runtime_error("mute click failed");
+        key('M');
+        if (game.profile.audio.muted || game.profile.audio.music != 60 || game.profile.audio.effects != 80)
+            throw std::runtime_error("global mute lost the channel levels");
+        capture("00-ajustes-audio");
+        clickButton(ui::audioBack);
+        if (game.phase != Phase::Menu) throw std::runtime_error("settings did not return to home");
+        clickButton(ui::homeButton(ui::Play));
+        if (game.phase != Phase::ShipSelect) throw std::runtime_error("Play did not open ship selection");
+        capture("01-final-menu");
         key(VK_LEFT);
         if (game.selectedShip != 2) throw std::runtime_error("left did not wrap to Doble Motor");
         key('D');
         if (game.selectedShip != 0) throw std::runtime_error("D did not wrap to Flecha");
         clickHud(640, 360);
-        if (game.phase != Phase::Menu || game.selectedShip != 1)
+        if (game.phase != Phase::ShipSelect || game.selectedShip != 1)
             throw std::runtime_error("clicking Delta should only select the ship");
+        key(VK_TAB); key(VK_TAB);
+        if (game.profile.difficulty != Difficulty::Normal) throw std::runtime_error("difficulty keyboard toggle failed");
+        clickButton(ui::difficultyButton(1));
         clickHud(640, 573);
-        if (game.phase != Phase::Playing || game.selectedShip != 1)
-            throw std::runtime_error("the launch button did not start with Delta");
-        key('P');key(VK_ESCAPE);
-        clickHud(390, 635);
+        if (game.phase != Phase::Playing || game.selectedShip != 1 || game.profile.difficulty != Difficulty::Hard ||
+            game.level != 1 || game.enemies.size() != 15)
+            throw std::runtime_error("launch did not start a hard sector with Delta");
+        for (int tick=0; tick<210; ++tick) game.update({});
+        capture("35-modo-dificil");
+        key('P');
+        const auto pausedTime = game.time;
+        clickButton(ui::pauseSettings);
+        if (game.phase != Phase::Settings) throw std::runtime_error("pause settings button failed");
+        game.update({});
+        key(VK_ESCAPE);
+        if (game.phase != Phase::Paused || game.time != pausedTime) throw std::runtime_error("settings advanced the paused run");
+        key(VK_ESCAPE);
+        clickButton(ui::homeButton(ui::Hangar));
         if (game.phase != Phase::Hangar) throw std::runtime_error("hangar button did not open the hangar");
         clickHud(570, 203);
         if (game.selectedShip != 2) throw std::runtime_error("hangar arrow did not switch ship");
@@ -206,8 +252,9 @@ bool CEntornVGIView::VerifyDemoRendering() {
             throw std::runtime_error("paint click did not equip only the selected ship");
         clickHud(370, 663);
         if (game.phase != Phase::Menu) throw std::runtime_error("hangar back button failed");
-        report<<"PASS keyboard and mouse ship selection, separate launch, hangar arrows and paint clicks\n";
+        report<<"PASS title, sound settings, volume drag, mute, hard launch, pause return, hangar and ship selection\n";
         game=Game3D{};ClearGameInput();
+        key(VK_RETURN);
         key('2');if(game.selectedShip!=1)throw std::runtime_error("ship selection failed");
         capture("02-menu-delta");key('3');capture("03-menu-doble-motor");
         key('H');if(game.phase!=Phase::Hangar)throw std::runtime_error("hangar hotkey failed");
@@ -249,7 +296,8 @@ bool CEntornVGIView::VerifyDemoRendering() {
         game.profile.unlockedSkins=(1u<<Game3D::SkinCount)-1u;
         key('H');key('E');capture("11-hangar-equipped");key(VK_ESCAPE);
 
-        key(VK_RETURN);if(!game.rogueMode||game.phase!=Phase::Playing)throw std::runtime_error("Enter did not start a roguelike run");
+        key(VK_RETURN);key(VK_RETURN);
+        if(!game.rogueMode||game.phase!=Phase::Playing)throw std::runtime_error("Enter did not launch from ship selection");
         game.startRun(0xA17E5u);game.selectWeapon(2);
         origin="fixture: health display and regeneration on an otherwise normal run";
         game.health=35;game.regenDelay=5.f;game.damageFlash=.2f;
@@ -366,10 +414,30 @@ bool CEntornVGIView::VerifyDemoRendering() {
         const auto profileTest=folder/L"profile-test.v1";
         game.profile.credits=345;game.profile.unlockedSkins|=3;game.profile.selectedSkins[0]=1;
         game.profile.bestLevel=12;game.bestScore=9876;
-        if(!saveRogueProfile(game,profileTest))throw std::runtime_error("profile save failed");
+        Game3D settingsProfile = game;
+        settingsProfile.profile.setAudio({20, 80, true});
+        settingsProfile.profile.difficulty = Difficulty::Hard;
+        if(!saveRogueProfile(settingsProfile,profileTest))throw std::runtime_error("profile save failed");
         Game3D loaded;
         if(!loadRogueProfile(loaded,profileTest)||loaded.profile.credits!=345||loaded.profile.selectedSkins[0]!=1
            ||loaded.profile.bestLevel!=12||loaded.bestScore!=9876)throw std::runtime_error("profile roundtrip failed");
+        const auto& restored = loaded.profile.audio;
+        if (restored.music != 20 || restored.effects != 80 || !restored.muted ||
+            loaded.profile.difficulty != Difficulty::Hard)
+            throw std::runtime_error("settings did not survive a restart");
+
+        // Reproduce el archivo de la demo anterior con créditos y una pintura ganada.
+        const std::string legacyPayload = "543 3 9 10 2 1 111 6543 1 0 0";
+        {
+            std::ofstream legacy(profileTest, std::ios::binary | std::ios::trunc);
+            legacy << "GALAGA_ROGUE_PROFILE_1\n" << legacyPayload << '\n' << profileChecksum(legacyPayload) << '\n';
+        }
+        if (!loadRogueProfile(loaded, profileTest) || loaded.profile.credits != 543 ||
+            loaded.profile.selectedSkins[0] != 1 || loaded.bestScore != 6543 ||
+            restored.music != 100 || restored.effects != 100 || restored.muted ||
+            loaded.profile.difficulty != Difficulty::Normal)
+            throw std::runtime_error("legacy profile lost progress or received incorrect defaults");
+        report << "PASS independent volume levels, mute and difficulty survive restart; prior profiles keep progress\n";
         {std::ofstream corrupt(profileTest,std::ios::binary|std::ios::trunc);corrupt<<"corrupt data";}
         Game3D clean;
         if(loadRogueProfile(clean,profileTest)||clean.profile.credits!=120)throw std::runtime_error("corrupt profile changed default state");

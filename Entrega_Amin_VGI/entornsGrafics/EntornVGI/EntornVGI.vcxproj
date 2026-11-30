@@ -82,6 +82,7 @@
     <ClCompile Include="Game3D.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="GameAudio.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClInclude Include="GameAudio.h"/>
+    <ClInclude Include="GameAudioSettings.h"/>
     <ClInclude Include="DemoMenuLayout.h"/>
     <ClCompile Include="Renderer2D.cpp"/><ClCompile Include="Renderer3D.cpp"/><ClCompile Include="Mesh3D.cpp"/><ClCompile Include="GameView3D.cpp"/><ClCompile Include="DemoVerification.cpp"/>
     <ClInclude Include="Game3D.h"/><ClInclude Include="Renderer2D.h"/><ClInclude Include="Renderer3D.h"/><ClInclude Include="Mesh3D.h"/>
