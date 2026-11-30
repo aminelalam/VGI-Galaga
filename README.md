@@ -18,7 +18,9 @@ Para ver la maniobra, espera sin disparar hasta que se ilumine la fila inferior.
 
 En el cuarto sector entras en órbita alrededor del jefe. **Arrastra con el botón izquierdo** o usa **WASD / flechas** para rodearlo. **R** reduce el radio y **F** lo aumenta. El cañón apunta hacia el jefe desde tu posición actual.
 
-El **pulso ecuatorial** naranja barre toda la vuelta a media altura. Sube o baja para dejarlo pasar. La **descarga polar** violeta cubre los dos polos. Vuelve hacia el ecuador para cruzar por la zona segura. La marca blanca del indicador muestra tu elevación. Entre dos ondas el jefe también dispara una salva hacia tu posición. Cambiar de lado sigue sirviendo para esquivar esa salva. [Pulso ecuatorial](Capturas_final/43-jefe-ataque-global.png) · [Descarga polar](Capturas_final/46-jefe-descarga-polar.png)
+El **pulso ecuatorial** naranja se esquiva subiendo o bajando. La **descarga polar** violeta deja paso cerca del ecuador. En el visor de la derecha, la barra superior indica si tu altura es segura. En la inferior, la marca de color avanza hasta la raya blanca de tu nave. Cuando se juntan, el frente está a tu distancia. Entre ondas, el jefe lanza una salva que puedes esquivar girando a un lado. [Impacto en el ecuador](Capturas_final/52-onda-contacto.png) · [Esquiva a la misma distancia](Capturas_final/53-onda-paso-seguro.png)
+
+Para la parte de OpenGL, la guía incluye el reparto de los **17 VAO**, el cálculo de la luz puntual de la onda y las mediciones de la portada, el batallón y el jefe en la Radeon 840M del portátil. [Guía del equipo](GUIA_EQUIPO.md) · [Informe de la prueba gráfica](Capturas_final/render-report.txt)
 
 ## Mostrar la dificultad en clase
 

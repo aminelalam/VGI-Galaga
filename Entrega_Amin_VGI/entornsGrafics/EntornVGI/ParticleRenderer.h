@@ -152,30 +152,40 @@ private:
         const glm::vec3 center(boss.pos.x, boss.pos.y, boss.z);
         const bool belt = wave.pattern == BossWavePattern::EquatorialBelt;
         const bool charging = wave.phase == BossWavePhase::Warning;
-        const glm::vec3 color = belt ? glm::vec3(1.f,.43f,.1f) : glm::vec3(.83f,.35f,1.f);
-        // La maqueta de aviso rodea el casco. Al emitir, los puntos pasan al
-        // radio físico del frente y usan la misma latitud límite que la colisión.
-        const float radius = charging ? 3.5f : wave.radius;
+        const glm::vec3 color = belt ? glm::vec3(1.f,.43f,.13f) : glm::vec3(.66f,.37f,1.f);
+        const glm::vec3 bright = belt ? glm::vec3(1.f,.74f,.35f) : glm::vec3(.86f,.73f,1.f);
+        const float charge = std::clamp(wave.age / BossWave::WarningTime, 0.f, 1.f);
+        // Antes del disparo las líneas convergen en el radio de salida.
+        // Después el borde brillante sigue el frente físico de la onda.
+        const float radius = charging ? BossWave::StartRadius + 1.4f * (1.f - charge) : wave.radius;
         const float edge = wave.edgeLatitude();
-        auto parallel = [&](float latitude, bool boundary) {
-            const float height = radius*std::sin(latitude), width = radius*std::cos(latitude);
-            const int dots = boundary ? 96 : 40;
+        const float strength = charging ? .38f + .62f * charge : 1.f;
+        auto parallel = [&](float r, float latitude, int dots, glm::vec3 tint,
+                            float opacity, float size, float azimuthOffset) {
+            const float height = r * std::sin(latitude), width = r * std::cos(latitude);
             for (int i=0; i<dots; ++i) {
-                const float a = i * 6.2831853f / dots;
-                const glm::vec3 offset(width*std::cos(a),width*std::sin(a),height);
-                add(center+offset,color,boundary ? .95f : .57f, radius*(boundary ? .095f : .08f));
+                const float angle = i * 6.2831853f / dots + azimuthOffset;
+                const float pulse = .78f + .22f * std::cos(8.f * angle - 2.3f * wave.age);
+                add(center + glm::vec3(width * std::cos(angle), width * std::sin(angle), height),
+                    tint, opacity * pulse * strength, size * r);
             }
         };
+        const float wake = std::max(BossWave::StartRadius, radius - (BossWave::HalfWidth + .09f * radius));
         for (float side : {-1.f,1.f}) {
-            parallel(side*edge,true);
-            if (belt) parallel(side*edge*.5f,false);
-            else {
-                parallel(side*(edge+.28f),false);
-                parallel(side*(edge+.60f),false);
-                parallel(side*1.4f,false);
+            // Los puntos se solapan para dibujar un filamento continuo.
+            // La estela queda detrás del frente y se atenúa durante el aviso.
+            parallel(radius, side * edge, 112, bright, .82f, .23f, 0.f);
+            if (!charging && wake < radius)
+                parallel(wake, side * edge, 64, color, .28f, .22f, .04f);
+            if (belt) {
+                parallel(radius, side * edge * .55f, 36, color, .46f, .092f, .09f);
+            } else {
+                parallel(radius, side * (edge + .24f), 36, color, .52f, .14f, .045f);
+                parallel(radius, side * (edge + .49f), 28, color, .46f, .14f, 0.f);
+                parallel(radius, side * 1.31f, 16, color, .43f, .14f, .08f);
             }
         }
-        if (belt) parallel(0,false);
+        if (belt) parallel(radius, 0.f, 56, color, .55f, .16f, 0.f);
     }
 
     void buildWorld(const Game3D& game, glm::vec3 accent, glm::vec3 engineColor) {

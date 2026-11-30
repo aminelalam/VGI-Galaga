@@ -12,6 +12,8 @@ public:
     void release();
     void background(const Game3D&,int width,int height);
     void overlay(const Game3D&,int width,int height);
+    bool hasVertexArray() const;
+    unsigned int drawCount() const { return frameBatches; }
     static std::filesystem::path executableDirectory();
 private:
     struct Vertex {float x,y,u,v,r,g,b,a;};
@@ -19,12 +21,15 @@ private:
     struct Batch {unsigned int texture;int first,count;};
     unsigned int program=0,vao=0,vbo=0,white=0,font=0;
     unsigned int nebula=0;
+    unsigned int titleTexture=0;
     float nebulaAspect=1.f;
+    float titleAspect=1.f;
     std::array<int,256> advance{};
     int cellSize=0, baseline=0, leftMargin=0, capHeight=0;
     std::vector<Vertex> vertices;
     std::vector<Batch> batches;
     int pendingStart=0;
+    unsigned int frameBatches=0;
     void begin(int width,int height);
     void finish();
     void flush(unsigned int texture=0);

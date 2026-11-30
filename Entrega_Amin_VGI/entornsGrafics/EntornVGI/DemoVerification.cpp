@@ -8,7 +8,50 @@
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <stdexcept>
+
+namespace {
+// Medimos una escena fija en el FBO. La lectura de disco, el intercambio
+// con el monitor y las actualizaciones de la simulación quedan fuera del reloj.
+void measureFrame(galaga::Renderer3D& renderer, const galaga::Game3D& game,
+                  const char* scene, std::ostream& report) {
+    constexpr int samples = 60;
+    for (int i = 0; i < 10; ++i) renderer.draw(game,1280,720);
+    glFinish();
+    GLint timerBits = 0;
+    glGetQueryiv(GL_TIME_ELAPSED, GL_QUERY_COUNTER_BITS, &timerBits);
+    GLuint query = 0;
+    if (timerBits > 0) glGenQueries(1, &query);
+    std::array<double, samples> wall{}, gpu{};
+    for (int i = 0; i < samples; ++i) {
+        const auto start = std::chrono::steady_clock::now();
+        if (query) glBeginQuery(GL_TIME_ELAPSED, query);
+        renderer.draw(game,1280,720);
+        if (query) glEndQuery(GL_TIME_ELAPSED);
+        glFinish(); // El reloj de pared incluye la espera a que la GPU termine.
+        wall[i] = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+        if (query) {
+            GLuint64 nanos=0;
+            glGetQueryObjectui64v(query, GL_QUERY_RESULT, &nanos);
+            gpu[i]=static_cast<double>(nanos)/1.e6;
+        }
+    }
+    std::sort(wall.begin(),wall.end());
+    std::sort(gpu.begin(),gpu.end());
+    std::ostringstream row;
+    row << std::fixed << std::setprecision(3) << "PROFILE " << scene << " 1280x720 MSAA=" << renderer.samplesPerPixel()
+        << " samples=" << samples << " | ms median/p95 | wall=" << (wall[29]+wall[30])*.5 << "/" << wall[56];
+    if (query) {
+        row << " GPU=" << (gpu[29]+gpu[30])*.5 << "/" << gpu[56];
+        glDeleteQueries(1,&query);
+    } else row << " GPU=unavailable";
+    row << " | draws mesh=" << renderer.drawCount() << " particles=" << (renderer.particleCount() ? 1 : 0)
+        << " background/HUD=" << renderer.hudDrawCount() << " | particle points=" << renderer.particleCount();
+    report << row.str() << '\n';
+}
+}
 
 bool CEntornVGIView::VerifyDemoRendering() {
     using namespace galaga;
@@ -112,6 +155,8 @@ bool CEntornVGIView::VerifyDemoRendering() {
         ClearGameInput();
         origin = "normal menu input on a fresh profile";
         capture("00-portada");
+        measureFrame(gameRenderer,game,"menu",report);
+        capture("51-portada-4x3",1024,768);
         if (gameRenderer.samplesPerPixel() < 2) throw std::runtime_error("no multisampling on the verification target");
         report << "PASS multisample rendering: " << gameRenderer.samplesPerPixel() << " samples per pixel\n";
         key(VK_DOWN); key(VK_DOWN); key(VK_RETURN);
@@ -379,6 +424,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
         captureFormation(2,FormationShape::Chevron,"44-formacion-cuna");
         captureFormation(8,FormationShape::Steps,"45-formacion-escalera");
         captureFormation(1,FormationShape::Square,"47-formacion-cuadrada");
+        measureFrame(gameRenderer,game,"square-16",report);
 
         // Seguimos una sola partida. Moverse después del aviso deja pasar el
         // convoy entero y permite fotografiar los dos flancos de esa matriz.
@@ -476,11 +522,38 @@ bool CEntornVGIView::VerifyDemoRendering() {
             evade.down=!belt && game.orbit.elevation>.05f;
             game.update(evade);
             if (game.bossWave.phase!=BossWavePhase::Expanding || game.bossWave.radius<8.5f) continue;
-            if (belt && !beltSeen) { capture("43-jefe-ataque-global"); beltSeen=true; }
+            if (belt && !beltSeen) {
+                capture("43-jefe-ataque-global");
+                measureFrame(gameRenderer,game,"orbital-wave",report);
+                beltSeen=true;
+            }
             if (!belt && !capsSeen) { capture("46-jefe-descarga-polar"); capsSeen=true; }
         }
         if (!beltSeen || !capsSeen) throw std::runtime_error("boss did not show both global patterns");
         report<<"PASS orbital boss alternates aimed salvos and two all-azimuth attacks\n";
+
+        // El mismo frente llega al mismo radio en las dos partidas. Solo
+        // cambia la altura del piloto y, con ella, lo que debe indicar el visor.
+        for (bool climb : {false,true}) {
+            game.startRun(51);
+            game.level=3; game.phase=Phase::Upgrade; game.skipUpgrade();
+            bool atPilot=false;
+            for (int tick=0;tick<60*8 && !atPilot;++tick) {
+                Input stick;
+                stick.up=climb && game.orbit.elevation<.65f;
+                game.update(stick);
+                const auto& wave=game.bossWave;
+                if (wave.phase!=BossWavePhase::Expanding || std::abs(wave.radius-game.orbit.radius)>.20f) continue;
+                const bool inBand=wave.dangerous(game.orbit.elevation,game.orbit.radius,Game3D::PlayerRadius);
+                if (inBand==climb || wave.touched!=inBand || (game.health<game.maxHealth)!=inBand)
+                    throw std::runtime_error("orbital scanner and first wave contact disagree");
+                origin="same equatorial wave crossing the pilot radius; ordinary vertical controls";
+                capture(climb ? "53-onda-paso-seguro" : "52-onda-contacto");
+                atPilot=true;
+            }
+            if (!atPilot) throw std::runtime_error("equatorial front never reached pilot radius");
+        }
+        report<<"PASS orbital scanner: same radius, hull hit inside and clear passage above the equatorial belt\n";
 
         origin="natural idle run: no injected damage or defeat state";
         game.startRun(0xBADu);
@@ -490,10 +563,6 @@ bool CEntornVGIView::VerifyDemoRendering() {
         key('R');if(game.phase!=Phase::Playing||!game.rogueMode||game.level!=1)throw std::runtime_error("roguelike restart failed");
         for(int i=0;i<180;++i)game.update({});
         target(1280,720);
-        const auto start=std::chrono::steady_clock::now();
-        for(int frame=0;frame<60;++frame){gameRenderer.draw(game,1280,720);glFinish();}
-        report<<"Average render (60 frames, 1280x720): "
-              <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()/60<<" ms\n";
         if(gameRenderer.uploadCount()!=uploads||!gameRenderer.verifyGpu(report)||glGetError()!=GL_NO_ERROR)
             throw std::runtime_error("GPU buffers changed or GL error after repeated frames");
         report<<"PASS MFC controls: ships, hangar, slots, start, pause, focus, menu and restart\n";

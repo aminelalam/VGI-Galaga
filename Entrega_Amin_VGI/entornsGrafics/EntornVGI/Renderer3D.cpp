@@ -72,6 +72,8 @@ void Renderer3D::initialize(){
         lightDiffuseLocation=uniform("light.diffuse");
         lightSpecularLocation=uniform("light.specular");
         ambientLightLocation=uniform("ambientLight");
+        pulsePositionLocation=uniform("pulsePosition");
+        pulseLightLocation=uniform("pulseLight");
         skinColorLocation=uniform("skinColor");skinAccentLocation=uniform("skinAccent");
         skinAmountLocation=uniform("skinAmount");skinPatternLocation=uniform("skinPattern");
         models.initialize(Renderer2D::executableDirectory()/L"Recursos_Galaga3D"/L"modelos");
@@ -144,6 +146,7 @@ void Renderer3D::begin3D(){
     glUniform3f(lightDiffuseLocation,1.f,1.f,1.f);
     glUniform3f(lightSpecularLocation,1.f,1.f,1.f);
     glUniform3f(ambientLightLocation,1.f,1.f,1.f);
+    glUniform4f(pulseLightLocation,0.f,0.f,0.f,0.f);
     glUniform1f(skinAmountLocation,0.f);
     glUniform1i(skinPatternLocation,0);
 }
@@ -208,6 +211,26 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
             std::cos(g.time*87.f)*.035f*intensity,0))*view;
     }
     begin3D();
+    if (!presentation && g.orbitalFight() && g.bossWave.phase != BossWavePhase::Rest) {
+        const auto& wave = g.bossWave;
+        const auto& boss = g.enemies.front();
+        const bool charging = wave.phase == BossWavePhase::Warning;
+        const bool belt = wave.pattern == BossWavePattern::EquatorialBelt;
+        const float latitude = belt ? std::clamp(g.orbit.elevation, -wave.edgeLatitude(), wave.edgeLatitude()) :
+            std::copysign(std::max(std::abs(g.orbit.elevation), wave.edgeLatitude()), g.orbit.elevation);
+        const float radius = charging ? 3.6f : wave.radius;
+        const float horizontal = radius * std::cos(latitude);
+        const glm::vec3 origin{boss.pos.x + horizontal * std::sin(g.orbit.azimuth),
+            boss.pos.y - horizontal * std::cos(g.orbit.azimuth), boss.z + radius * std::sin(latitude)};
+        // Una fuente representa la zona del frente más cercana a la nave.
+        // Sigue el alcance del pulso y queda en la banda de latitudes que emite.
+        const float charge = std::clamp(wave.age / BossWave::WarningTime, 0.f, 1.f);
+        const float intensity = charging ? .22f + .57f * charge :
+            .8f * std::clamp((BossWave::EndRadius - wave.radius) / 2.f, 0.f, 1.f);
+        const glm::vec3 color = belt ? glm::vec3(1.f,.54f,.24f) : glm::vec3(.69f,.49f,1.f);
+        glUniform3fv(pulsePositionLocation,1,glm::value_ptr(origin));
+        glUniform4f(pulseLightLocation,color.r,color.g,color.b,intensity);
+    }
     if(wireframeMode)glPolygonMode(GL_FRONT_AND_BACK,GL_LINE);
     if(g.phase==Phase::Menu){
         // La portada enmarca la malla de la nave activa. Conserva su pintura
@@ -321,7 +344,13 @@ bool Renderer3D::verifyGpu(std::ostream& report) const{
           <<" triangles; static VBO/EBO, VAO attributes 0/1/2/3/4; model/view/projection uniforms active\n";
     report<<(particles.valid()?"PASS ":"FAIL ")<<"particle pool: "<<particles.lastCount()<<" / "<<ParticleRenderer::Capacity
           <<" points; one dynamic VBO pass; additive blending and depth-tested halos\n";
-    return ok;
+    const bool hudReady = hud.hasVertexArray();
+    const auto meshArrays = models.uploadCount();
+    report << (ok && hudReady ? "PASS " : "FAIL ") << "game VAOs: "
+           << meshArrays + unsigned(particles.valid()) + unsigned(hudReady)
+           << " (" << meshArrays << " static mesh, " << unsigned(particles.valid())
+           << " particle stream, " << unsigned(hudReady) << " shared background/HUD)\n";
+    return ok && hudReady;
 }
 bool Renderer3D::verifyLighting(std::ostream& report) {
     // The caller supplies a 64x64 RGBA8 framebuffer with a depth attachment.
@@ -361,6 +390,30 @@ bool Renderer3D::verifyLighting(std::ostream& report) {
         report<<(matches?"PASS ":"FAIL ")<<"GL-6 shader term "<<sample.name<<"\n";
         correct &= matches;
     }
+    // Aislamos la luz puntual sobre la misma cara. La muestra lejana debe
+    // seguir la atenuación. Desde detrás, la fuente no incide sobre la cara.
+    glUniform4f(lightPositionLocation,0,0,-1,0);
+    glUniform3f(ambientLocation,0,0,0);
+    glUniform3f(emissionLocation,0,0,0);
+    glUniform3f(diffuseLocation,.7f,.7f,.7f);
+    glUniform3f(specularLocation,0,0,0);
+    glUniform4f(pulseLightLocation,1.f,.54f,.24f,.8f);
+    const float faceZ = 3.f * models.particle.maximum().z;
+    const float sourceColor[]{1.f,.54f,.24f};
+    for (float gap : {2.f, 7.f, -2.f}) {
+        glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        glUniform3f(pulsePositionLocation,0.f,0.f,faceZ+gap);
+        models.particle.draw();
+        unsigned char pixel[4]{};
+        glReadPixels(32,32,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+        const float intensity = gap > 0.f ? .56f / (1.f + .10f*gap + .035f*gap*gap) : 0.f;
+        bool matches = true;
+        for (int channel=0; channel<3; ++channel)
+            matches &= std::abs(float(pixel[channel])-255.f*base[channel]*sourceColor[channel]*intensity) < 3.f;
+        report << (matches?"PASS ":"FAIL ") << "GL-6 point light at Z offset " << gap << '\n';
+        correct &= matches;
+    }
+    glUniform4f(pulseLightLocation,0,0,0,0);
     glBindVertexArray(0);
     return correct && glGetError()==GL_NO_ERROR;
 }

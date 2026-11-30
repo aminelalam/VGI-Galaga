@@ -3,15 +3,21 @@ Renderer: AMD Radeon(TM) 840M Graphics
 Scope: final project prototype, OpenGL frames and MFC input; prepared gameplay states are labelled.
 PASS 3D GPU meshes: 15 static uploads, 25204 triangles; static VBO/EBO, VAO attributes 0/1/2/3/4; model/view/projection uniforms active
 PASS particle pool: 0 / 768 points; one dynamic VBO pass; additive blending and depth-tested halos
+PASS game VAOs: 17 (15 static mesh, 1 particle stream, 1 shared background/HUD)
 PASS GL-6 shader term ambient
 PASS GL-6 shader term Lambert front
 PASS GL-6 shader term unlit back
 PASS GL-6 shader term Phong reflection
 PASS GL-6 shader term emissive
 PASS GL-6 shader term additive terms
+PASS GL-6 point light at Z offset 2
+PASS GL-6 point light at Z offset 7
+PASS GL-6 point light at Z offset -2
 PASS F10 opens the teaching layout and returns to the demo
 PASS MFC New reuses the single game document
 PASS 00-portada 1280x720; 43540 depth pixels; origin=normal menu input on a fresh profile
+PROFILE menu 1280x720 MSAA=4 samples=60 | ms median/p95 | wall=1.584/8.009 GPU=1.269/1.381 | draws mesh=1 particles=1 background/HUD=15 | particle points=38
+PASS 51-portada-4x3 1024x768; 27866 depth pixels; origin=normal menu input on a fresh profile
 PASS multisample rendering: 4 samples per pixel
 PASS 00-ajustes-audio 1280x720; 0 depth pixels; origin=normal menu input on a fresh profile
 PASS 01-final-menu 1280x720; 35348 depth pixels; origin=normal menu input on a fresh profile
@@ -71,6 +77,7 @@ PASS profile persistence roundtrip and corrupt-save fallback; production profile
 PASS 44-formacion-cuna 1280x720; 153245 depth pixels; origin=ordinary sector one; complete formations before the first dive
 PASS 45-formacion-escalera 1280x720; 153789 depth pixels; origin=ordinary sector one; complete formations before the first dive
 PASS 47-formacion-cuadrada 1280x720; 154668 depth pixels; origin=ordinary sector one; complete formations before the first dive
+PROFILE square-16 1280x720 MSAA=4 samples=60 | ms median/p95 | wall=1.938/8.838 GPU=1.391/4.112 | draws mesh=21 particles=1 background/HUD=13 | particle points=145
 PASS 36-aviso-vanguardia 1280x720; 158414 depth pixels; origin=one ordinary square wave; player dodges the three attack lines without firing
 PASS 37-picados-en-fila 1280x720; 145030 depth pixels; origin=one ordinary square wave; player dodges the three attack lines without firing
 PASS 50-regreso-batallon 1280x720; 145655 depth pixels; origin=one ordinary square wave; player dodges the three attack lines without firing
@@ -80,13 +87,17 @@ PASS filled square: lower row and both depth flanks dive, turn and dock in one r
 PASS 38-paso-inicial 1280x720; 609857 depth pixels; origin=sector entry fixture; ordinary flight inside the meteor corridor
 PASS 39-paso-estrecho 1280x720; 738620 depth pixels; origin=sector entry fixture; ordinary flight inside the meteor corridor
 PASS 41-jefe-frontal 1280x720; 161873 depth pixels; origin=sector four entry fixture; camera driven through native mouse and keyboard input
-PASS 42-jefe-lateral 1280x720; 28103 depth pixels; origin=sector four entry fixture; camera driven through native mouse and keyboard input
+PASS 42-jefe-lateral 1280x720; 28104 depth pixels; origin=sector four entry fixture; camera driven through native mouse and keyboard input
 PASS MFC orbital drag, fixed radius, approach and lateral hit with boss centered
-PASS 43-jefe-ataque-global 1280x720; 35849 depth pixels; origin=sector four fixture; two global attacks with ordinary orbit controls
-PASS 46-jefe-descarga-polar 1280x720; 47457 depth pixels; origin=sector four fixture; two global attacks with ordinary orbit controls
+PASS 43-jefe-ataque-global 1280x720; 35915 depth pixels; origin=sector four fixture; two global attacks with ordinary orbit controls
+PROFILE orbital-wave 1280x720 MSAA=4 samples=60 | ms median/p95 | wall=1.684/8.209 GPU=1.309/4.178 | draws mesh=5 particles=1 background/HUD=15 | particle points=624
+PASS 46-jefe-descarga-polar 1280x720; 47432 depth pixels; origin=sector four fixture; two global attacks with ordinary orbit controls
 PASS orbital boss alternates aimed salvos and two all-azimuth attacks
+PASS 52-onda-contacto 1280x720; 161585 depth pixels; origin=same equatorial wave crossing the pilot radius; ordinary vertical controls
+PASS 53-onda-paso-seguro 1280x720; 43280 depth pixels; origin=same equatorial wave crossing the pilot radius; ordinary vertical controls
+PASS orbital scanner: same radius, hull hit inside and clear passage above the equatorial belt
 PASS 34-natural-defeat 1280x720; 151411 depth pixels; origin=natural idle run: no injected damage or defeat state
-Average render (60 frames, 1280x720): 1.6833 ms
 PASS 3D GPU meshes: 15 static uploads, 25204 triangles; static VBO/EBO, VAO attributes 0/1/2/3/4; model/view/projection uniforms active
-PASS particle pool: 144 / 768 points; one dynamic VBO pass; additive blending and depth-tested halos
+PASS particle pool: 212 / 768 points; one dynamic VBO pass; additive blending and depth-tested halos
+PASS game VAOs: 17 (15 static mesh, 1 particle stream, 1 shared background/HUD)
 PASS MFC controls: ships, hangar, slots, start, pause, focus, menu and restart

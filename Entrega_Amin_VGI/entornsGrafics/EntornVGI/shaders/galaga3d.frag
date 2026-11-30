@@ -27,6 +27,8 @@ struct Material {
 uniform Light light;
 uniform Material material;
 uniform vec3 ambientLight;
+uniform vec3 pulsePosition; // Fuente puntual en el mismo espacio que la normal y el ojo.
+uniform vec4 pulseLight;    // RGB e intensidad. A = 0 en las pasadas sin pulso.
 out vec4 outColor;
 void main() {
     vec3 n = normalize(worldNormal);
@@ -57,6 +59,22 @@ void main() {
         vec3 reflected = reflect(-lightDirection, n);
         float highlight = pow(max(dot(reflected, viewDirection), 0.0), material.shininess * surfaceMaterial.y);
         specular = material.specular * base * light.specular * highlight * surfaceMaterial.x;
+    }
+    if (pulseLight.a > 0.0) {
+        // VGI-6, pp. 16–18 y 25–28. La constante evita amplificar la luz
+        // al acercarse y los otros dos términos permiten ajustar su alcance.
+        vec3 toPulse = pulsePosition - worldPosition;
+        float distanceSquared = dot(toPulse, toPulse);
+        float d = sqrt(max(distanceSquared, 0.0001));
+        vec3 direction = toPulse / d;
+        float lambert = max(dot(n, direction), 0.0);
+        float attenuation = pulseLight.a / (1.0 + 0.10 * d + 0.035 * distanceSquared);
+        if (lambert > 0.0) {
+            float alignment = max(dot(reflect(-direction, n), viewDirection), 0.0);
+            float gloss = pow(alignment, material.shininess * surfaceMaterial.y);
+            diffuse += material.diffuse * base * pulseLight.rgb * lambert * attenuation;
+            specular += material.specular * pulseLight.rgb * gloss * surfaceMaterial.x * attenuation;
+        }
     }
     float edge = pow(1.0-max(dot(n,viewDirection),0.0),2.5);
     vec3 rim = skinAmount * (skinAccent * edge * (0.10 + painted * 0.26)

@@ -30,3 +30,15 @@ with (fonts / "interfaz.txt").open("w", encoding="ascii", newline="\n") as metri
     metrics.write(f"{cell} {baseline} {left_margin} {cap_height}\n")
     for start in range(0, len(advances), 16):
         metrics.write(" ".join(map(str, advances[start:start + 16])) + "\n")
+
+# La portada necesita más detalle que los contadores. Renderizamos el
+# título a mayor tamaño y recortamos los márgenes antes de guardarlo.
+title = "GALAGA 3D"
+display_font = ImageFont.truetype(str(fonts / "VeraBd.ttf"), 184)
+left, top, right, bottom = display_font.getbbox(title)
+padding = 4
+title_mask = Image.new("L", (right - left + 2 * padding, bottom - top + 2 * padding))
+ImageDraw.Draw(title_mask).text((padding - left, padding - top), title, font=display_font, fill=255)
+title_image = Image.new("RGBA", title_mask.size, "white")
+title_image.putalpha(title_mask)
+title_image.save(fonts / "titulo.png", optimize=True)

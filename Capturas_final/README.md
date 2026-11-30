@@ -6,6 +6,8 @@ El verificador genera estas imágenes desde el render OpenGL del juego. Para el 
 
 ![Menú principal con Iniciar partida, Hangar, Ajustes y Salir](00-portada.png)
 
+El rótulo de la portada se rasteriza a mayor tamaño para que conserve el contorno también al reducir la ventana. [Portada en un monitor 4:3](51-portada-4x3.png)
+
 En **Ajustes** puedes bajar la música y seguir oyendo los disparos, o activar el silencio general. También puedes abrir este panel durante una pausa. [Ver los controles de sonido](00-ajustes-audio.png)
 
 ## Elección de nave y dificultad
@@ -40,7 +42,8 @@ Estas tres capturas muestran el sector 1 en Normal con distintas semillas y la m
 | Salidas por los lados | En la misma partida, primero sale la columna del [flanco derecho](48-flanco-derecho.png) y después la del [izquierdo](49-flanco-izquierdo.png). |
 | Corredor de meteoritos | [El primer hueco deja margen a ambos lados de la nave](38-paso-inicial.png). En una pared posterior, [el hueco cambia de posición y se estrecha](39-paso-estrecho.png). |
 | Órbita alrededor del jefe | [Vista frontal al comenzar el combate](41-jefe-frontal.png). Tras arrastrar con el ratón, [la cámara muestra al jefe desde un lateral](42-jefe-lateral.png). |
-| Ataques globales | [El cinturón naranja](43-jefe-ataque-global.png) deja libres las latitudes altas. [La onda violeta de los polos](46-jefe-descarga-polar.png) permite quedarse cerca del ecuador. |
+| Ataques globales | [El cinturón ámbar](43-jefe-ataque-global.png) deja libres las latitudes altas. [La onda violeta de los polos](46-jefe-descarga-polar.png) deja paso cerca del ecuador. |
+| Visor a la distancia de la nave | [En el ecuador, el pulso resta 22 puntos de vida](52-onda-contacto.png). [Por encima de la franja, la nave conserva los 100](53-onda-paso-seguro.png). |
 
 El piloto automático atraviesa el [tramo de asteroides del sector 3](21-level-3.png) y combate con los jefes de los [sectores 8](21-level-8.png) y [12](21-level-12.png). Otra partida empieza con la nave inmóvil para comprobar la [pantalla de derrota](34-natural-defeat.png). El HUD también se comprueba en [formato 4:3](31-final-combat-4x3.png).
 

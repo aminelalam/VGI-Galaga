@@ -89,9 +89,37 @@ Si quieres reproducir la exportación después de modificar un modelo, esta orde
 blender --background --factory-startup --python-exit-code 1 --python Recursos_Galaga3D/scripts/exportar_naves_2d.py
 ```
 
-Las letras de los menús siguen otro recorrido. [generar_fuente_interfaz.py](Recursos_Galaga3D/scripts/generar_fuente_interfaz.py) lee la tipografía incluida `VeraBd.ttf`, dibuja cada carácter en un atlas PNG y guarda su avance horizontal en `interfaz.txt`. Al dibujar un texto, la interfaz busca cada letra en el atlas y utiliza ese avance para colocar la siguiente.
+El script de la fuente tiene dos salidas. Para los botones dibuja los caracteres de Vera Bold en un atlas y guarda el avance de cada letra en `interfaz.txt`. Para la portada rasteriza «GALAGA 3D» a 184 px en `titulo.png`. El contorno se guarda en el canal alfa. El filtrado lineal y los mipmaps suavizan el borde al reducirlo. El HUD dibuja dos rectángulos con esa textura, uno cian ligeramente desplazado y otro marfil encima. Comparten el VAO de la interfaz. [Generador de la fuente](Recursos_Galaga3D/scripts/generar_fuente_interfaz.py) · [Portada en 4:3](Capturas_final/51-portada-4x3.png)
 
 Para cambiar una regla C++ basta con compilar. [build-demo.cmd](build-demo.cmd) llama a [build-demo.ps1](scripts/build-demo.ps1), que localiza MSBuild, compila la solución en x64 y ejecuta las pruebas de lógica. La opción `-Verify` abre el verificador gráfico y `-Package` reúne el ejecutable, recursos y DLL para distribuirlo. Se puede compilar y probar el juego con los modelos que ya vienen exportados.
+
+## VAO, iluminación y rendimiento del portátil
+
+**Cuántos VAO hay.** El juego tiene **17 VAO** desde la portada hasta el jefe. Un VAO recuerda cómo leer los atributos de vértice y qué búfer proporciona los índices. Por ejemplo, las dieciséis naves de una formación pueden compartir las mallas de abeja y escarabajo. Al cambiar de nave, el programa envía otra matriz de modelo y dibuja de nuevo. Esa diferencia se ve en el contador de llamadas. [Mesh3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Mesh3D.cpp) · [Especificación del VAO de Khronos](https://github.com/KhronosGroup/OpenGL-Registry/blob/main/extensions/ARB/ARB_vertex_array_object.txt)
+
+| Uso | VAO | Qué contiene |
+| --- | ---: | --- |
+| Mallas estáticas | 15 | Tres naves jugables, tres enemigos y dos versiones de menor detalle. Completan la biblioteca el escenario, el asteroide, la cabina, el campo de estrellas, los dos proyectiles y el cubo. Cada malla tiene un VBO y un EBO. |
+| Partículas | 1 | Motores, impactos y onda del jefe comparten un VBO dinámico con sitio para 768 puntos y una llamada de dibujo cuando hay partículas visibles. |
+| Fondo e interfaz | 1 | Los rectángulos, los botones y las letras comparten formato de vértice. Dos rótulos consecutivos del mismo atlas se dibujan en un lote, respetando el orden de transparencia. |
+
+**Qué hace el portátil.** Windows identifica la placa como **ASUSTeK M3407GA**. El procesador es un **Ryzen AI 7 445** y el contexto OpenGL de la demo identifica la **Radeon 840M** integrada. La CPU calcula posiciones, colisiones y matrices y envía el trabajo de dibujo. La GPU transforma vértices, rasteriza triángulos y calcula el color de los fragmentos. Ambas utilizan memoria del sistema. Las mallas se cargan al iniciar y el juego actualiza los búferes que cambian, como las partículas y el HUD. [Ficha del procesador de AMD](https://www.amd.com/en/products/processors/laptop/ryzen/ai-400-series/amd-ryzen-ai-7-445.html) · [Memoria compartida en gráficos integrados](https://www.amd.com/en/resources/support-articles/faqs/pa-280.html)
+
+**Medición de esta entrega.** Release x64, OpenGL 4.6, 1280 × 720 y MSAA de cuatro muestras. En cada escena fija se dibujaron diez fotogramas de calentamiento y se midieron los sesenta siguientes. Las dos primeras columnas son tiempos de GPU obtenidos con `GL_TIME_ELAPSED`. El reloj de pared incluye la preparación de las llamadas y la espera de `glFinish`. El percentil 95 ayuda a ver los fotogramas lentos que oculta la mediana. [Informe del ejecutable](Capturas_final/render-report.txt) · [Consultas de tiempo de Khronos](https://github.com/KhronosGroup/OpenGL-Registry/blob/main/extensions/ARB/ARB_timer_query.txt)
+
+| Escena | GPU mediana | GPU p95 | Pared mediana | Pared p95 | Llamadas de malla / partículas / interfaz y fondo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Portada | 1,27 ms | 1,38 ms | 1,58 ms | 8,01 ms | 1 / 1 / 15 |
+| Formación de 16 naves | 1,39 ms | 4,11 ms | 1,94 ms | 8,84 ms | 21 / 1 / 13 |
+| Jefe con onda ecuatorial | 1,31 ms | 4,18 ms | 1,68 ms | 8,21 ms | 5 / 1 / 15 |
+
+Para sostener 60 fotogramas por segundo hay 16,67 ms entre imágenes. En estas tres escenas los tiempos de renderizado medidos quedaron por debajo de ese presupuesto en el percentil 95. Durante una partida también cuentan la simulación, la presentación de la ventana y la sincronización con el monitor. Para repetir la medición en otro equipo, ejecuta `build-demo.cmd -Configuration Release -Verify` y busca las tres filas `PROFILE` en el informe del directorio `bin/x64/Release/verification`. [Verificador](Entrega_Amin_VGI/entornsGrafics/EntornVGI/DemoVerification.cpp)
+
+**Qué ilumina la onda.** Un punto de luz representa la parte del frente más próxima al piloto dentro de la banda que emite. Su color es ámbar en el ecuador y violeta en los polos. En el *fragment shader*, el producto escalar de la normal y la dirección de la luz determina la parte difusa de Lambert. La dirección reflejada y la del observador determinan el brillo especular de Phong. A distancia `d`, la intensidad local se multiplica por `1 / (1 + 0,10 d + 0,035 d²)`. La prueba ilumina una cara a dos y siete unidades y después sitúa la luz detrás para comprobar el resultado. El efecto reutiliza la pasada de las mallas. [Shader del juego](Entrega_Amin_VGI/entornsGrafics/EntornVGI/shaders/galaga3d.frag) · [VGI-6, atenuación pp. 16–18 y Phong pp. 25–28](docuemntacion/VGI-6.%20Iluminacio.pdf)
+
+**Qué mostrar en clase.** En el primer pulso, deja la nave en el ecuador. El detector indica «En la franja» mientras el frente se acerca. Cuando dice «A tu radio», el casco baja de 100 a 78. En otro intento, sube durante la carga. Verás «Zona segura» y, al cruzar el mismo radio, conservarás los 100 puntos. La barra superior cuenta el margen del casco al calcular la latitud peligrosa. La inferior sigue la distancia del frente al jefe. [Contacto en el ecuador](Capturas_final/52-onda-contacto.png) · [Paso por encima del frente](Capturas_final/53-onda-paso-seguro.png)
+
+Para una iteración de **dos semanas**, el alcance que podéis defender se concentra en un rótulo de mayor resolución, la lectura del detector, una luz puntual y su verificación sobre el equipo de clase. En la presentación podéis enlazar cada cambio con su captura o su medición.
 
 ## Fuentes del reparto
 

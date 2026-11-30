@@ -118,18 +118,21 @@ void main(){outColor=texture(image,texCoord)*tint;})";
     font = pngTexture(assets / L"fonts" / L"interfaz.png", width, height, true);
     if (!font || width != cellSize * 16 || height != width)
         throw std::runtime_error("Falta el atlas de la interfaz o su formato es incorrecto.");
+    titleTexture = pngTexture(assets / L"fonts" / L"titulo.png", width, height, true);
+    if (titleTexture) titleAspect = float(width) / height;
     nebula = pngTexture(assets / L"hud" / L"nebulosa.png", width, height, true);
     if (nebula) nebulaAspect = float(width) / height;
     glBindVertexArray(0);
 }
 void Renderer2D::release() {
     if (nebula) glDeleteTextures(1, &nebula);
+    if (titleTexture) glDeleteTextures(1, &titleTexture);
     if (font) glDeleteTextures(1, &font);
     if (white) glDeleteTextures(1, &white);
     if (vbo) glDeleteBuffers(1, &vbo);
     if (vao) glDeleteVertexArrays(1, &vao);
     if (program) glDeleteProgram(program);
-    nebula = font = white = vbo = vao = program = 0;
+    nebula = titleTexture = font = white = vbo = vao = program = 0;
 }
 void Renderer2D::begin(int width,int height){
     glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDisable(GL_CULL_FACE);glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
@@ -139,17 +142,29 @@ void Renderer2D::begin(int width,int height){
     glUseProgram(program);glUniform1i(glGetUniformLocation(program,"image"),0);glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);
 }
+bool Renderer2D::hasVertexArray() const {
+    return vao && glIsVertexArray(vao) && glIsBuffer(vbo);
+}
 void Renderer2D::finish(){
     flush();
     // One upload for the complete HUD pass; retain draw ordering for overlays.
     glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(Vertex),vertices.data(),GL_STREAM_DRAW);
     for(const auto& batch:batches){glBindTexture(GL_TEXTURE_2D,batch.texture);glDrawArrays(GL_TRIANGLES,batch.first,batch.count);}
+    frameBatches += static_cast<unsigned int>(batches.size());
     vertices.clear();batches.clear();pendingStart=0;
     glBindVertexArray(0);glUseProgram(0);glDisable(GL_BLEND);
 }
 void Renderer2D::flush(unsigned int texture){
-    int count=int(vertices.size())-pendingStart;if(count<=0)return;
-    batches.push_back({texture?texture:white,pendingStart,count});pendingStart+=count;
+    const int count = static_cast<int>(vertices.size()) - pendingStart;
+    if (count == 0) return;
+    const auto atlas = texture ? texture : white;
+    // Dos líneas seguidas del mismo atlas pueden salir en una llamada.
+    // Conservamos el orden para que la transparencia siga componiéndose igual.
+    if (!batches.empty() && batches.back().texture == atlas)
+        batches.back().count += count;
+    else
+        batches.push_back({atlas,pendingStart,count});
+    pendingStart += count;
 }
 void Renderer2D::quad(float x,float y,float w,float h,Color c,float u1,float v1,float u2,float v2){
     Vertex a{x,y,u1,v1,c.r,c.g,c.b,c.a},b{x+w,y,u2,v1,c.r,c.g,c.b,c.a},d{x,y+h,u1,v2,c.r,c.g,c.b,c.a},e{x+w,y+h,u2,v2,c.r,c.g,c.b,c.a};vertices.insert(vertices.end(),{a,b,e,a,e,d});
@@ -320,6 +335,7 @@ void Renderer2D::equipmentSlots(const Game3D& g, float y, bool expanded) {
     }
 }
 void Renderer2D::background(const Game3D& g,int width,int height){
+    frameBatches=0; // El fondo abre el fotograma y el HUD dibuja los últimos lotes.
     begin(width,height);glClearColor(.002f,.005f,.012f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     if (nebula) {
         const bool atBase = isBaseScreen(g.phase);
@@ -362,22 +378,71 @@ void Renderer2D::background(const Game3D& g,int width,int height){
 }
 void Renderer2D::bossWavePanel(const Game3D& g) {
     const auto& wave = g.bossWave;
-    if (wave.phase==BossWavePhase::Rest) return;
-    const bool belt=wave.pattern==BossWavePattern::EquatorialBelt;
-    const Color danger=belt ? Color{1.f,.53f,.16f} : Color{.84f,.58f,1.f};
-    const Color safe{.21f,.84f,.94f}, ink{.95f,.97f,1.f};
-    panel(955,109,295,107,danger);
-    text(belt ? "PULSO ECUATORIAL" : "DESCARGA POLAR",973,121,15,danger);
-    text(belt ? "SUBE O BAJA" : "VUELVE AL ECUADOR",973,147,11,ink);
-    const float x=974.f, track=254.f;
-    const auto mark = [&](float latitude) { return x + track*(.5f + latitude/(2.f*BossOrbit::MaxElevation)); };
-    const float left=mark(-wave.edgeLatitude()), right=mark(wave.edgeLatitude());
-    quad(x,172,track,5,belt ? safe : danger);
-    quad(left,172,right-left,5,belt ? danger : safe);
-    quad(mark(g.orbit.elevation)-2,167,4,15,ink);
-    text(wave.phase==BossWavePhase::Warning ? "CARGANDO" : u8"EN EXPANSIÓN",973,190,9,ink);
-    const bool dangerHere=wave.dangerous(g.orbit.elevation,g.orbit.radius,Game3D::PlayerRadius);
-    text(dangerHere ? "EN SU TRAYECTORIA" : "FUERA DE LA ONDA",1082,190,9,dangerHere ? danger : safe);
+    if (wave.phase == BossWavePhase::Rest) return;
+    const bool belt = wave.pattern == BossWavePattern::EquatorialBelt;
+    const bool charging = wave.phase == BossWavePhase::Warning;
+    const Color danger = belt ? Color{1.f,.59f,.24f} : Color{.82f,.64f,1.f};
+    const Color safe{.33f,.89f,.95f}, ink{.95f,.97f,1.f}, muted{.52f,.66f,.77f};
+    const bool exposed = wave.dangerous(g.orbit.elevation, g.orbit.radius, Game3D::PlayerRadius);
+    const Color zone = exposed ? danger : safe;
+    constexpr float x = 972.f, width = 260.f, right = x + width;
+    panel(954, 106, 296, 153, danger);
+    line(954, 106, 981, 106, 2, danger);
+    line(954, 106, 954, 124, 2, danger);
+    line(1250, 259, 1223, 259, 2, danger);
+    line(1250, 259, 1250, 241, 2, danger);
+
+    // El ancho del casco también cuenta al rozar el borde. Los bloques y el
+    // estado del indicador representan la misma zona que usa la simulación.
+    const auto latitudeX = [&](float latitude) {
+        return x + width * (.5f + latitude / (2.f * BossOrbit::MaxElevation));
+    };
+    const float hullAngle = std::asin(Game3D::PlayerRadius / g.orbit.radius);
+    const float limit = wave.edgeLatitude() + (belt ? hullAngle : -hullAngle);
+    const float inner = latitudeX(limit) - latitudeX(-limit);
+    quad(x, 173, width, 8, belt ? safe : danger);
+    quad(latitudeX(-limit), 173, inner, 8, belt ? danger : safe);
+    for (int i = 0; i <= 10; ++i)
+        quad(x + i * width / 10.f, 173, 1, 8, {.015f,.035f,.055f,.66f});
+    const float pilot = latitudeX(g.orbit.elevation);
+    line(pilot, 166, pilot, 185, 2, ink);
+    line(pilot - 4, 166, pilot + 4, 166, 2, ink);
+
+    // La banda angular puede ser peligrosa mientras el frente aún está lejos.
+    // Este segundo visor compara radios y reserva la marca blanca para la nave.
+    const auto rangeX = [&](float radius) {
+        return x + width * std::clamp((radius - BossWave::StartRadius) /
+                                     (BossWave::EndRadius - BossWave::StartRadius), 0.f, 1.f);
+    };
+    const float front = rangeX(wave.radius);
+    const float ship = rangeX(g.orbit.radius);
+    const float radialGap = g.orbit.radius - wave.radius;
+    const float overlap = BossWave::HalfWidth + Game3D::PlayerRadius;
+    const bool crossing = !charging && std::abs(radialGap) <= overlap;
+    const Color indicator = crossing ? zone : danger;
+    quad(x, 226, width, 2, {.16f,.25f,.35f});
+    for (int i = 0; i <= 12; ++i)
+        quad(x + width * i / 12.f, 224, 1, 6, muted);
+    if (!charging) {
+        quad(x, 226, front - x, 2, {danger.r,danger.g,danger.b,.4f});
+        quad(front - 3, 223, 6, 8, indicator);
+    }
+    line(ship, 219, ship, 233, 1.5f, ink);
+    line(ship - 3, 219, ship + 3, 219, 1.5f, ink);
+
+    const std::string state = exposed ? "EN LA FRANJA" : "ZONA SEGURA";
+    const std::string range = charging ? "CARGANDO" : crossing ? "A TU RADIO" :
+        radialGap > 0 ? "SE ACERCA" : u8"YA PASÓ";
+    text(belt ? "PULSO ECUATORIAL" : "DESCARGA POLAR", x, 119, 15, danger);
+    const char* advice = exposed ? (belt ? "SUBE O BAJA" : "VUELVE AL ECUADOR") : u8"MANTÉN LA ALTURA";
+    text(advice, x, 145, 10, ink);
+    text(state, right - textWidth(state, 10), 145, 10, zone);
+    text("LATITUD", x, 188, 8, muted);
+    text("TU NAVE", right - textWidth("TU NAVE", 8), 188, 8, ink);
+    text("FRENTE DE ONDA", x, 204, 9, muted);
+    text(range, right - textWidth(hudGlyphs(range), 9), 204, 9, indicator);
+    text("JEFE", x, 238, 8, muted);
+    text("ALCANCE", right - textWidth("ALCANCE", 8), 238, 8, muted);
 }
 
 void Renderer2D::overlay(const Game3D& g,int width,int height){
@@ -400,31 +465,45 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
         text("MEJOR SECTOR  "+std::to_string(g.profile.bestLevel),1000,686,8,cyan);
     }
     if(g.phase==Phase::Menu){
-        text("GALAGA 3D",112,103,64,whiteC);
-        text("ROGUE SECTORS",115,188,23,cyan);
-        const char* actions[ui::HomeCount] = {"INICIAR PARTIDA", "HANGAR", "AJUSTES", "SALIR"};
+        if (titleTexture) {
+            // La máscara se dibuja dos veces en el VAO del HUD. El pequeño
+            // desplazamiento de la primera capa da relieve al rótulo.
+            constexpr float titleHeight = 65.f;
+            constexpr float titleX = 110.f, titleY = 103.f;
+            const float titleWidth = titleHeight * titleAspect;
+            flush();
+            quad(titleX + 2.f, titleY + 5.f, titleWidth, titleHeight, {.12f,.47f,.61f,.84f});
+            quad(titleX, titleY, titleWidth, titleHeight, {.98f,.96f,.88f});
+            flush(titleTexture);
+        } else {
+            text("GALAGA 3D",112,103,64,whiteC);
+        }
+        text("Rogue Sectors",115,185,19,cyan);
+        line(113,228,516,228,1,{.22f,.51f,.59f,.6f});
+        quad(113,227,50,3,yellow);
+        const char* actions[ui::HomeCount] = {"Iniciar partida", "Hangar", "Ajustes", "Salir"};
         for (int i = 0; i < ui::HomeCount; ++i) {
             const auto row = ui::homeButton(i);
             const bool focused = g.menuFocus == i;
-            panel(row.x,row.y,row.w,row.h,focused ? cyan : muted,focused);
-            if (focused) quad(row.x,row.y,5,row.h,cyan);
-            text(actions[i],row.x + 26,row.y + 18,20,focused ? whiteC : muted);
-            if (focused) text(">",row.x + row.w - 35,row.y + 18,19,cyan);
+            panel(row.x,row.y,row.w,row.h,focused ? yellow : muted,focused);
+            if (focused) quad(row.x,row.y,4,row.h,yellow);
+            text(actions[i],row.x + 26,row.y + 18,19,focused ? whiteC : Color{.73f,.82f,.89f});
+            if (focused) text(">",row.x + row.w - 35,row.y + 18,19,yellow);
         }
-        text("FLECHAS PARA ELEGIR   /   ENTER PARA ABRIR",112,569,12,muted);
+        text("Clic para abrir  /  Flechas e Intro",112,569,12,muted);
         text(ships[g.selectedShip],900,588,23,whiteC,true);
         text(Game3D::skinName(g.currentSkin()),900,623,13,cyan,true);
     } else if (g.phase == Phase::Settings) {
         gradient(171,69,938,574,{.006f,.018f,.043f,.96f},{.005f,.013f,.028f,.95f});
-        text("AJUSTES DE SONIDO",212,101,38,whiteC);
-        text(u8"FLECHAS ARRIBA Y ABAJO PARA ELEGIR. IZQUIERDA Y DERECHA PARA AJUSTAR.",212,164,13,muted);
+        text("Ajustes de sonido",212,101,38,whiteC);
+        text("Arriba y abajo para elegir  /  Izquierda y derecha para ajustar",212,164,13,muted);
         for (int i : {ui::Music, ui::Effects}) {
             const auto row = ui::audioRow(i);
             const auto bar = ui::volumeTrack(i);
             const int volume = i == ui::Music ? g.profile.audio.music : g.profile.audio.effects;
             const bool focus = g.settingsFocus == i;
             panel(row.x,row.y,row.w,row.h,focus ? cyan : muted,focus);
-            text(i == ui::Music ? u8"MÚSICA" : "EFECTOS",row.x + 24,row.y + 29,20,whiteC);
+            text(i == ui::Music ? u8"Música" : "Efectos",row.x + 24,row.y + 29,20,whiteC);
             button(ui::lessVolume(i),"-",cyan,21);
             button(ui::moreVolume(i),"+",cyan,21);
             const float end = bar.x + bar.w * volume / 100.f, middle = bar.y + bar.h/2;
@@ -435,13 +514,13 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
         }
         const auto mute = ui::audioRow(ui::Mute);
         panel(mute.x,mute.y,mute.w,mute.h,cyan,g.settingsFocus == ui::Mute);
-        text("SILENCIO GENERAL",mute.x + 24,mute.y + 18,19,whiteC);
-        text(u8"[M]  CONSERVA LOS VOLÚMENES ELEGIDOS",mute.x + 24,mute.y + 48,12,muted);
+        text("Silencio general",mute.x + 24,mute.y + 18,19,whiteC);
+        text(u8"M silencia el juego sin cambiar el volumen",mute.x + 24,mute.y + 48,12,muted);
         const Color muteColor = g.profile.audio.muted ? yellow : muted;
         text(g.profile.audio.muted ? "ACTIVADO" : "DESACTIVADO",934,mute.y + 29,16,muteColor,true);
         button(ui::audioBack,"[ESC]  VOLVER",whiteC,16,g.settingsFocus == ui::Back);
     } else if (g.phase == Phase::ShipSelect) {
-        text("ELIGE TU NAVE",640,76,37,whiteC,true);
+        text("Elige tu nave",640,76,37,whiteC,true);
         button(ui::selectorBack,u8"[ESC]  MENÚ",whiteC,12);
         text("DIFICULTAD",380,168,13,muted,true);
         button(ui::difficultyButton(0),"NORMAL",hard ? muted : cyan,16,!hard);
@@ -458,7 +537,7 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
             text(Game3D::skinName(g.profile.selectedSkins[i]), center, 486, 9,
                 skinColor(g.profile.selectedSkins[i]), true);
         }
-        text("CLIC O FLECHAS PARA ELEGIR NAVE   /   TAB CAMBIA LA DIFICULTAD",640,519,12,muted,true);
+        text("Clic o flechas para elegir nave  /  Tab para cambiar la dificultad",640,519,12,muted,true);
         button(ui::launch, "[ENTER]  DESPEGAR CON " + std::string(ships[g.selectedShip]), cyan, 16, true);
         button(ui::hangar, "[H]  HANGAR", whiteC, 12);
         button(ui::slots, "[T]  SORTEO DE PINTURAS", yellow, 12);
