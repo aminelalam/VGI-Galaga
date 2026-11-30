@@ -25,17 +25,27 @@ void checkFormationShapes(Check check) {
                     const auto& e = wave.enemies[i];
                     filled &= e.row == i / n && e.column == i % n;
                     if (e.column > 0) ordered &= wave.enemies[i - 1].slot.x < e.slot.x;
-                    if (e.row > 0) ordered &= wave.enemies[i - n].slot.y < e.slot.y && wave.enemies[i - n].slotZ < e.slotZ;
-                    reachable &= std::abs(e.slot.x) + .25f <= Game3D::PlayerLimitX &&
-                        e.slotZ - .2f >= Game3D::PlayerMinZ && e.slotZ + .2f <= Game3D::PlayerMaxZ;
+                    if (e.row > 0) ordered &= wave.enemies[i - n].slot.y < e.slot.y;
+                    if (wave.formationShape == FormationShape::Square) {
+                        // Al mirar de frente, las naves de una columna se tapan.
+                        ordered &= e.slot.x == wave.enemies[e.column].slot.x && e.slotZ == wave.enemies.front().slotZ;
+                    }
+                    const auto center = Game3D::FormationCenter;
+                    reachable &= std::hypot(e.slot.x-center.x,e.slot.y-center.y,e.slotZ-center.z) <
+                                 Game3D::FormationStrafeLimit + e.radius;
                 }
                 const auto& left = wave.enemies.front();
                 const auto& middle = wave.enemies[n / 2];
                 const auto& right = wave.enemies[n - 1];
                 switch (wave.formationShape) {
-                case FormationShape::Square: distinct &= left.slotZ == right.slotZ && left.slot.y == right.slot.y; break;
-                case FormationShape::Chevron: distinct &= left.slotZ == right.slotZ && middle.slotZ < left.slotZ && middle.slot.y < left.slot.y; break;
-                case FormationShape::Steps: distinct &= left.slotZ == wave.enemies[1].slotZ && left.slotZ < right.slotZ && left.slot.y < right.slot.y; break;
+                case FormationShape::Square: {
+                    const float width = right.slot.x-left.slot.x;
+                    const float depth = wave.enemies[(n-1)*n].slot.y-left.slot.y;
+                    distinct &= left.slot.y==right.slot.y && std::abs(width-depth)<.001f;
+                    break;
+                }
+                case FormationShape::Chevron: distinct &= left.slot.y==right.slot.y && middle.slot.y<left.slot.y; break;
+                case FormationShape::Steps: distinct &= left.slot.y==wave.enemies[1].slot.y && left.slot.y<right.slot.y; break;
                 }
             }
             wave.phase = replay.phase = Phase::Upgrade;
@@ -45,7 +55,7 @@ void checkFormationShapes(Check check) {
         completeBlock &= std::all_of(block.begin(), block.end(), [](bool seen) { return seen; });
     }
     check(filled && ordered, "all cells of the square matrix are occupied, including interior rows and columns");
-    check(distinct && reachable, "square, arrow and steps have distinct profiles and remain inside the basic ship's reach");
+    check(distinct && reachable, "the square spans equally far across and back; arrow and steps retain distinct footprints");
     check(repeatable && completeBlock && std::all_of(openingShapes.begin(), openingShapes.end(), [](bool seen) { return seen; }),
           "each shape can open a run; a seed reproduces all three shapes across the first three combat sectors");
 }
@@ -98,6 +108,43 @@ void runEnemyFlightChecks(Check check) {
     }
     check(smooth, "velocity is continuous at the merge, dive, turn and split on both mirrored routes");
     check(separated, "successive hulls keep their clearance on the shared route at the corners of the playfield");
+    // La cara de partida depende del piloto, aunque los puestos sigan fijos.
+    // Medimos también la separación con las naves que permanecen en el bloque.
+    for (int quarter=0; quarter<4; ++quarter) {
+        Game3D approach;
+        approach.startRun(1);
+        Input rotate;
+        rotate.orbitDragX = quarter*1.5707963f;
+        rotate.orbitDragY = -approach.orbit.elevation;
+        approach.update(rotate);
+        approach.respawn=60.f;
+        bool edge=true, clear=true, reunited=false;
+        int warned=0;
+        bool inFlight=false;
+        for (int tick=0; tick<60*22 && !reunited; ++tick) {
+            approach.update({});
+            int active=0;
+            for (const auto& e:approach.enemies) {
+                if (e.phase==EnemyPhase::Warning) {
+                    const bool rows = quarter%2==0;
+                    const int expected = quarter==1 || quarter==2 ? side-1 : 0;
+                    edge &= (rows ? e.row : e.column)==expected;
+                    ++active;
+                }
+                if (!flying(e)) continue;
+                inFlight=true;
+                for (const auto& other:approach.enemies) {
+                    if (other.phase!=EnemyPhase::Formation) continue;
+                    clear &= distance({e.pos.x,e.pos.y,e.z},{other.pos.x,other.pos.y,other.z})>=e.radius+other.radius;
+                }
+            }
+            warned=std::max(warned,active);
+            reunited = inFlight && std::all_of(approach.enemies.begin(),approach.enemies.end(),
+                [](const Enemy& e){ return e.phase==EnemyPhase::Formation; });
+        }
+        check(warned==side && edge && reunited, "the closest face launches as a complete line and docks from the same fixed block");
+        check(clear,"the departing and returning line clears the hulls still in their cells");
+    }
     for (int group = 0; group < 3; ++group) {
         std::array<int, side> departure{};
         std::vector<flight::Point3> leaderTrail;

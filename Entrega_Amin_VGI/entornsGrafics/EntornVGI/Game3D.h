@@ -97,6 +97,7 @@ struct Obstacle {
 class Game3D {
 public:
     static constexpr float Step = 1.f / 60.f;
+    static constexpr FlightVector FormationCenter{0.f,20.f,0.f};
     static constexpr float EnemyScale = 1.45f;
     static constexpr float BossScale = 2.3f;
     // Boss collider semiaxes: world X (wings), Y (depth), Z (height).
@@ -107,6 +108,7 @@ public:
     static constexpr float AimTolerance = 1.4f;
     static constexpr float PlayerShotSpeed = 36.f;
     static constexpr float EnemyShotSpeed = 8.f;
+    static constexpr float EnemyShotRadius = .17f;
     static constexpr float PlayerRadius = .38f;
     static constexpr float PlayerLimitX = 7.68f;
     static constexpr float PlayerMinZ = -3.2f;
@@ -122,9 +124,16 @@ public:
     Vec2 player{0, -4}, previousPlayer{0, -4};
     BossOrbit orbit;
     BossWave bossWave;
+    static constexpr float FormationMinRadius=15.f, FormationMaxRadius=30.f;
+    // En la flecha de 5×5 la celda más lejana queda a 8,6 del centro.
+    // Un margen de 9 permite apuntarle también desde una diagonal.
+    static constexpr float FormationStrafeLimit=9.f;
+    Vec2 formationOffset{}; // Desplazamiento horizontal y vertical en el plano de tiro.
     bool orbitalFight() const { return rogueMode && stage == Stage::Boss && !enemies.empty(); }
+    bool formationOrbit() const { return rogueMode && stage == Stage::Combat && !enemies.empty(); }
+    bool usesOrbit() const { return orbitalFight() || formationOrbit(); }
     FlightAxes shipAxes() const {
-        return orbitalFight() ? orbit.axes() : FlightAxes{{1,0,0}, {0,1,0}, {0,0,1}};
+        return usesOrbit() ? orbit.axes() : FlightAxes{{1,0,0}, {0,1,0}, {0,0,1}};
     }
     float playerZ = 0, previousPlayerZ = 0;
     int lives = 3, score = 0, shots = 0, hits = 0, kills = 0;
@@ -179,7 +188,7 @@ public:
     void pause();
     void update(const Input& input, float dt = Step);
     int remaining() const;
-    const Enemy* aimTarget() const;
+    const Enemy* aimTarget(float tolerance = AimTolerance) const;
     const Obstacle* nextMeteorOpening() const;
     static float hitTime(Vec2 a0, Vec2 a1, Vec2 b0, Vec2 b1, float radius);
     static float hitTime3D(Vec2 a0, Vec2 a1, float za0, float za1,

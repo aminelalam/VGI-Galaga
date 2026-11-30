@@ -445,7 +445,7 @@ void Renderer2D::bossWavePanel(const Game3D& g) {
     text("ALCANCE", right - textWidth("ALCANCE", 8), 238, 8, muted);
 }
 
-void Renderer2D::overlay(const Game3D& g,int width,int height){
+void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,bool aligned){
     begin(width,height);
     const Color whiteC{.91f,.95f,1},yellow{1,.78f,.28f},red{1,.3f,.35f},cyan{.25f,.87f,1},green{.35f,1,.69f},muted{.48f,.61f,.72f};
     const char* ships[]={"FLECHA","DELTA","DOBLE MOTOR"};
@@ -541,7 +541,7 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
         button(ui::launch, "[ENTER]  DESPEGAR CON " + std::string(ships[g.selectedShip]), cyan, 16, true);
         button(ui::hangar, "[H]  HANGAR", whiteC, 12);
         button(ui::slots, "[T]  SORTEO DE PINTURAS", yellow, 12);
-        text("WASD VOLAR   ESPACIO DISPARAR   Q MISIL   P PAUSA", 640, 677, 9, muted, true);
+        text(u8"WASD APUNTAR   FLECHAS O RATÓN RODEAR   ESPACIO DISPARAR   Q MISIL   P PAUSA", 640, 677, 9, muted, true);
     }else if(g.phase==Phase::Hangar){
         text("HANGAR",105,85,40,whiteC);
         text("ELIGE UNA PINTURA PARA CADA NAVE",107,145,11,muted);
@@ -686,6 +686,15 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
                     text("SALVA INMINENTE",640,144,13,yellow,true);
             }
             text(u8"ARRASTRA O USA WASD PARA GIRAR   R ACERCAR   F ALEJAR   ESPACIO DISPARAR",30,601,9,whiteC);
+        } else if(g.formationOrbit()) {
+            if (g.phase==Phase::Playing) {
+                const Color mark = aligned ? yellow : cyan;
+                line(sight.x-9,sight.y,sight.x-4,sight.y,1.5f,mark);
+                line(sight.x+4,sight.y,sight.x+9,sight.y,1.5f,mark);
+                line(sight.x,sight.y-9,sight.x,sight.y-4,1.5f,mark);
+                line(sight.x,sight.y+4,sight.x,sight.y+9,1.5f,mark);
+            }
+            text(u8"WASD APUNTAR   FLECHAS O ARRASTRAR PARA RODEAR   R / F DISTANCIA   ESPACIO DISPARAR",30,601,9,whiteC);
         } else {
             text(g.stage==Stage::Evasion ? "WASD / FLECHAS  ESQUIVAR   P PAUSA" :
                 "WASD VOLAR   ESPACIO DISPARAR   1-4 ARMAS   P PAUSA",30,601,8,muted);
@@ -707,7 +716,9 @@ void Renderer2D::overlay(const Game3D& g,int width,int height){
             quad(0,83,1280,637,{.001f,.004f,.012f,.78f});panel(280,170,720,380,g.phase==Phase::Defeat?red:cyan,true);
             text(g.phase==Phase::Paused?"EN PAUSA":g.phase==Phase::Victory?"SECTOR LIBERADO":u8"INCURSIÓN TERMINADA",640,208,28,g.phase==Phase::Defeat?red:whiteC,true);
             if(g.phase==Phase::Paused){
-                text(g.orbitalFight() ? u8"RATÓN / WASD  ORBITAR    R / F  DISTANCIA" : "WASD / FLECHAS  VOLAR",640,274,14,whiteC,true);
+                const char* controls = g.formationOrbit() ? u8"WASD APUNTAR   FLECHAS O RATÓN RODEAR   R / F DISTANCIA" :
+                    g.orbitalFight() ? u8"RATÓN / WASD  ORBITAR    R / F  DISTANCIA" : "WASD / FLECHAS  VOLAR";
+                text(controls,640,274,14,whiteC,true);
                 text(g.stage==Stage::Evasion?u8"BUSCA LOS HUECOS. LAS ARMAS ESTÁN EN ESPERA.":"ESPACIO DISPARAR   1-4 ARMAS   Q MISIL",640,314,11,muted,true);
                 button(ui::resume,"[P]  REANUDAR",cyan,17,true);
                 button(ui::pauseSettings,"[O]  AJUSTES",whiteC,17);

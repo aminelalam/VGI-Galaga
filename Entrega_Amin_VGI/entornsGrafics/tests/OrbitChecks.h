@@ -1,5 +1,91 @@
 #pragma once
 
+void checkBlockOrbit() {
+    bool canAim = true, outsideFirst = true, insideNext = true, bounds = true;
+    for (float yaw : {0.f, 1.5707963f, 3.1415926f, -1.5707963f}) {
+        Game3D game;
+        game.startRun(1);
+        // Para comparar las cuatro caras situamos las dieciséis naves en sus
+        // puestos antes del primer aviso. El piloto usa los controles normales.
+        for (auto& e : game.enemies) {
+            e.timer = 0;
+            e.phase = EnemyPhase::Formation;
+            e.pos = e.previous = e.slot;
+            e.z = e.previousZ = e.slotZ;
+        }
+        Input look;
+        look.orbitDragX = yaw;
+        look.orbitDragY = -game.orbit.elevation;
+        game.update(look);
+        const auto axes = game.shipAxes();
+        auto inSight = [&](const Enemy& e) {
+            return axes.toLocal(e.pos.x-game.player.x,e.pos.y-game.player.y,e.z-game.playerZ);
+        };
+        const auto offset = inSight(game.enemies[5]); // Una celda interior.
+        std::vector<int> ray;
+        for (int i=0; i<16; ++i) {
+            const auto e = inSight(game.enemies[i]);
+            if (std::abs(e.x-offset.x)<.01f && std::abs(e.z-offset.z)<.01f) ray.push_back(i);
+        }
+        check(ray.size()==4, "a sightline through the square crosses four separate depth cells");
+        std::sort(ray.begin(),ray.end(),[&](int a,int b){
+            return inSight(game.enemies[a]).y < inSight(game.enemies[b]).y;
+        });
+        for (int tick=0; tick<60; ++tick) {
+            const auto gap = inSight(game.enemies[5]);
+            if (std::hypot(gap.x,gap.z)<.10f) break;
+            Input strafe;
+            strafe.left = gap.x<-.06f; strafe.right = gap.x>.06f;
+            strafe.up = gap.z>.06f; strafe.down = gap.z<-.06f;
+            game.update(strafe);
+        }
+        const auto aligned = inSight(game.enemies[5]);
+        canAim &= std::hypot(aligned.x,aligned.z)<.12f && game.aimTarget(0.f)==&game.enemies[ray.front()];
+        // Disparos sueltos permiten atribuir el impacto al casco que estaba
+        // delante en ese instante, aunque la parte blindada requiera dos tiros.
+        for (int shot=0; shot<3 && game.enemies[ray[0]].alive; ++shot) {
+            game.update({false,false,true});
+            ticks(game,50);
+            outsideFirst &= game.enemies[ray[1]].hp==game.enemies[ray[1]].maxHp;
+        }
+        outsideFirst &= !game.enemies[ray[0]].alive && game.aimTarget(0.f)==&game.enemies[ray[1]];
+        game.update({false,false,true});
+        ticks(game,55);
+        insideNext &= game.enemies[ray[1]].hp<game.enemies[ray[1]].maxHp && game.remaining()>=14;
+        game.pause();
+        const auto before = game.formationOffset;
+        const float beforeYaw = game.orbit.azimuth;
+        Input move;
+        move.right = true; move.orbitDragX = .7f; move.approach = true;
+        game.update(move);
+        bounds &= game.formationOffset.x==before.x && game.orbit.azimuth==beforeYaw;
+    }
+    check(canAim && outsideFirst && insideNext,
+          "manual aim hits the outside hull then the exposed interior from front, both flanks and rear");
+    check(bounds,"pause freezes both the orbit angle and the independent formation sight offset");
+    Game3D radial;
+    radial.startRun(1);
+    Input movement;
+    movement.retreat=true;
+    movement.right=true;
+    ticks(radial,180,movement);
+    const auto origin=Game3D::FormationCenter;
+    auto fromCenter=[&]{
+        return radial.shipAxes().toLocal(radial.player.x-origin.x,radial.player.y-origin.y,radial.playerZ-origin.z);
+    };
+    const auto outer=fromCenter();
+    movement={};
+    movement.approach=true;
+    movement.orbitDragX=1.5707963f;
+    radial.update(movement);
+    movement.orbitDragX=0.f;
+    ticks(radial,180,movement);
+    const auto inner=fromCenter();
+    check(std::abs(outer.y+Game3D::FormationMaxRadius)<.001f && std::abs(inner.y+Game3D::FormationMinRadius)<.001f &&
+          std::abs(outer.x-Game3D::FormationStrafeLimit)<.001f && std::abs(inner.x-outer.x)<.001f,
+          "zoom limits and lateral aim remain independent when orbiting to another side of the block");
+}
+
 void checkBossOrbit() {
     Game3D orbitGame;
     orbitGame.startRun(42);

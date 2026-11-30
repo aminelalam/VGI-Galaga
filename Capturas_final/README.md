@@ -34,11 +34,13 @@ Cada una de estas tres capturas parte de una nave con todas las ranuras ocupadas
 
 ![Puntuación, nave y equipo durante el combate](30-final-combat.png)
 
-Estas tres capturas muestran el sector 1 en Normal con distintas semillas y la misma cámara. Cuenta las dieciséis naves del [cuadrado](47-formacion-cuadrada.png), fíjate en las alas de la [flecha](44-formacion-cuna.png) y compara la altura de las parejas de columnas en la [escalera](45-formacion-escalera.png).
+El cuadrado tiene cuatro naves a lo ancho y cuatro en profundidad. En la vista oblicua se distinguen los cuatro puestos interiores. Al rodear el bloque, los blindados verdes que se veían al fondo quedan delante del jugador. Los colores permiten seguir la misma fila mientras cada nave gira en su puesto. [Vista oblicua](57-bloque-en-perspectiva.png) · [Frente](47-formacion-cuadrada.png) · [Flanco](54-bloque-lateral.png) · [Retaguardia](55-bloque-retaguardia.png)
+
+Desde la retaguardia, a la altura de los enemigos, se superponen los cuatro cascos de cada columna. La chispa azul señala el blindado que recibe el primer tiro. Con otras semillas, los mismos dieciséis puestos forman una flecha o una escalera. [Impacto en la última fila](56-disparo-trasero.png) · [Flecha](44-formacion-cuna.png) · [Escalera](45-formacion-escalera.png)
 
 | Mecánica | Qué observar en las dos capturas |
 | --- | --- |
-| Ataque en formación | [La fila inferior avisa](36-aviso-vanguardia.png), [entra en picado en columna](37-picados-en-fila.png) y [regresa en columna](50-regreso-batallon.png). |
+| Ataque en formación | [Se ilumina la fila que mira al jugador](36-aviso-vanguardia.png), [entra en picado en columna](37-picados-en-fila.png) y [regresa en columna](50-regreso-batallon.png). |
 | Salidas por los lados | En la misma partida, primero sale la columna del [flanco derecho](48-flanco-derecho.png) y después la del [izquierdo](49-flanco-izquierdo.png). |
 | Corredor de meteoritos | [El primer hueco deja margen a ambos lados de la nave](38-paso-inicial.png). En una pared posterior, [el hueco cambia de posición y se estrecha](39-paso-estrecho.png). |
 | Órbita alrededor del jefe | [Vista frontal al comenzar el combate](41-jefe-frontal.png). Tras arrastrar con el ratón, [la cámara muestra al jefe desde un lateral](42-jefe-lateral.png). |

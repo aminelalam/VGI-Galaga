@@ -16,52 +16,88 @@ void checkEnemyAim(Check check) {
     turning.phase = EnemyPhase::Diving;
     turning.velocityX = 5.f;
     turning.velocityZ = 5.f;
-    enemyAim::turnHull(turning, Game3D::Step);
+    const FlightVector tangent{5.f,0,5.f};
+    enemyAim::turnHull(turning, Game3D::Step,tangent);
     const bool smoothStart = turning.forward.y < -.98f && turning.forward.x > 0 && turning.forward.z > 0;
-    for (int tick = 0; tick < 60; ++tick) enemyAim::turnHull(turning, Game3D::Step);
+    for (int tick = 0; tick < 60; ++tick) enemyAim::turnHull(turning, Game3D::Step,tangent);
     check(smoothStart && enemyAim::facesTarget(turning.forward, {5.f, 0, 5.f}) &&
           std::abs(turning.forward.x - std::sqrt(.5f)) < .001f &&
           std::abs(turning.forward.z - std::sqrt(.5f)) < .001f,
           "the hull turns smoothly toward the three-dimensional tangent of the dive");
 
-    Game3D game;
-    game.startRun(81);
-    game.enemies.clear();
-    auto addShip = [&](int row, int column, float x, float y, float z) {
-        Enemy enemy;
-        enemy.id = 100 + static_cast<int>(game.enemies.size());
-        enemy.phase = EnemyPhase::Formation;
-        enemy.row = row;
-        enemy.column = column;
-        enemy.pos = enemy.previous = enemy.slot = {x, y};
-        enemy.z = enemy.previousZ = enemy.slotZ = z;
-        game.enemies.push_back(enemy);
-    };
-    // La primera delantera ve al piloto de costado y la segunda, demasiado abajo.
-    // La tercera nave está tapada y la cuarta sí tiene tiro.
-    addShip(0, 0, 7.f, 4.f, 0.f);
-    addShip(0, 1, 0.f, 3.f, 4.6f);
-    addShip(1, 1, 0.f, 14.f, 0.f);
-    addShip(0, 2, -2.f, 14.f, 0.f);
-    Game3D promoted = game;
-    promoted.enemies[1].alive = false;
-
-    auto firstShotFrom = [](Game3D& test, int expected) {
-        for (int tick = 0; tick < 60 * 4; ++tick) {
+    // Dos cascos alineados con el piloto. La nave tapada va primero en el
+    // vector, por lo que solo la geometría puede impedir que dispare.
+    const auto firstShotFrom = [](Game3D test, int expectedIndex) {
+        for (int tick = 0; tick < 60*4; ++tick) {
             test.update({});
             if (test.bullets.empty()) continue;
-            const Enemy& enemy = test.enemies[expected];
-            const auto nose = enemyAim::muzzle(enemy);
+            const auto& ship = test.enemies[expectedIndex];
+            const auto nose = enemyAim::muzzle(ship);
             const auto& shot = test.bullets.front();
             return test.bullets.size() == 1 && !shot.ally &&
-                std::hypot(shot.previous.x - nose.x, shot.previous.y - nose.y, shot.previousZ - nose.z) < .001f &&
-                nose.y < enemy.pos.y - .7f &&
-                enemyAim::facesTarget(enemy.forward, {shot.velocityX, shot.velocityY, shot.velocityZ});
+                std::hypot(shot.previous.x-nose.x, shot.previous.y-nose.y, shot.previousZ-nose.z) < .001f &&
+                enemyAim::facesTarget(ship.forward, {shot.velocityX, shot.forwardSpeed(), shot.velocityZ});
         }
         return false;
     };
-    check(firstShotFrom(game, 3), "a formation volley skips off-angle ships and a screened ship and leaves the exposed ship's nose");
-    check(firstShotFrom(promoted, 2), "after the screen is destroyed the facing ship behind it can fire");
+    bool screensWork = true, innerShipFires = true, fixed = true, tracked = true, gradual = true;
+    for (float angle : {0.f, 1.5707963f, 3.1415926f, -1.5707963f}) {
+        Game3D game;
+        game.startRun(1);
+        for (auto& e : game.enemies) {
+            e.phase = EnemyPhase::Formation;
+            e.timer = 0;
+            e.pos = e.previous = e.slot;
+            e.z = e.previousZ = e.slotZ;
+        }
+        Input look;
+        look.orbitDragX = angle;
+        look.orbitDragY = -game.orbit.elevation;
+        game.update(look);
+        // Los cascos que miraban a −Y deben tardar varios pasos en girar 180°.
+        if (angle > 3.f) gradual &= game.enemies.front().forward.y < -.95f;
+        for (int tick = 0; tick < 90; ++tick) game.update({});
+        for (const auto& e : game.enemies) {
+            fixed &= e.pos.x==e.slot.x && e.pos.y==e.slot.y && e.z==e.slotZ;
+            const FlightVector bearing{game.player.x-e.pos.x,game.player.y-e.pos.y,game.playerZ-e.z};
+            const float dot = e.forward.x*bearing.x + e.forward.y*bearing.y + e.forward.z*bearing.z;
+            tracked &= dot > .999f*std::hypot(bearing.x,bearing.y,bearing.z);
+        }
+        const auto axis = game.shipAxes().forward;
+        game.enemies.resize(2);
+        for (int i = 0; i < 2; ++i) {
+            auto& e = game.enemies[i];
+            const float depth = i == 0 ? 2.f : -2.f;
+            auto center = Game3D::FormationCenter;
+            e.pos = e.previous = e.slot = {center.x+axis.x*depth, center.y+axis.y*depth};
+            e.z = e.previousZ = e.slotZ = center.z+axis.z*depth;
+            e.row = i;
+            e.column = 0;
+        }
+        screensWork &= firstShotFrom(game,1);
+        game.enemies[1].alive = false;
+        innerShipFires &= firstShotFrom(game,0);
+    }
+    check(fixed && tracked && gradual, "sixteen stationary hulls independently turn toward front, flank and rear observers");
+    check(screensWork, "a hull screening another blocks its volley from any cardinal side of the block");
+    check(innerShipFires, "destroying the screen exposes the inside shooter from each of the four bearings");
+
+    // Sobre una diagonal 3D el morro, el proyectil y la obstrucción deben
+    // medirse en el mundo. Una nave situada más allá del piloto no tapa el tiro.
+    Enemy shooter, shield;
+    shooter.id=10;
+    shield.id=11;
+    shooter.forward={.6f,0,.8f};
+    const auto muzzle=enemyAim::muzzle(shooter);
+    const FlightVector target{muzzle.x+6.f,muzzle.y,muzzle.z+8.f};
+    auto blockedAt=[&](float forward,float side) {
+        shield.pos={muzzle.x+.6f*forward,muzzle.y+side};
+        shield.z=muzzle.z+.8f*forward;
+        return !enemyAim::clearShot(shooter,target,{shooter,shield});
+    };
+    check(blockedAt(5.f,.85f) && !blockedAt(5.f,1.05f) &&
+          !blockedAt(-2.f,0.f) && !blockedAt(12.f,0.f),
+          "an oblique friendly hull only blocks the finite muzzle-to-pilot segment, including the projectile radius");
 
     Game3D battle;
     battle.startRun(18);

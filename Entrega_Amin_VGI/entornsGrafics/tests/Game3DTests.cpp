@@ -410,7 +410,7 @@ void checkRoguelike() {
         natural.startRun(0xC0FFEE);
         natural.selectWeapon(2);
         bool reachedBoss = false, reachedEvasion = false;
-        for (int tick = 0; tick < 60 * 300 && natural.phase != Phase::Defeat && natural.level < 6; ++tick) {
+        for (int tick = 0; tick < 60 * 600 && natural.phase != Phase::Defeat && natural.level <= 12; ++tick) {
             reachedBoss |= natural.stage == Stage::Boss;
             reachedEvasion |= natural.stage == Stage::Evasion;
             if (natural.phase == Phase::Upgrade) {
@@ -422,9 +422,9 @@ void checkRoguelike() {
         }
         std::cout << "ROGUE PILOT " << (mode == Difficulty::Hard ? "hard" : "normal")
                   << " level=" << natural.level << " health=" << natural.health << " credits=" << natural.profile.credits << '\n';
-        check(natural.level >= 6 && natural.health > 0 && reachedBoss && reachedEvasion,
-              mode == Difficulty::Hard ? "hard pilot clears two formations, the corridor, the boss and sector five" :
-              "normal pilot clears two formations, the corridor, the boss and sector five");
+        check(natural.level==13 && natural.health>0 && reachedBoss && reachedEvasion,
+              mode == Difficulty::Hard ? "hard pilot clears three complete cycles with ordinary flight and aim" :
+              "normal pilot clears three complete cycles with ordinary flight and aim");
     }
     Game3D idle;
     idle.startRun(42);
@@ -438,6 +438,7 @@ int main() {
         checkEnemyAim(check);
         runEnemyFlightChecks(check);
         checkMeteorWalls();
+        checkBlockOrbit();
         checkBossOrbit();
         checkBossAttacks();
         Game3D game;

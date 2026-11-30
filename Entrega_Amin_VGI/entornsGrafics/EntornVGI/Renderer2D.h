@@ -11,7 +11,7 @@ public:
     void initialize();
     void release();
     void background(const Game3D&,int width,int height);
-    void overlay(const Game3D&,int width,int height);
+    void overlay(const Game3D&,int width,int height,Vec2 sight,bool aligned);
     bool hasVertexArray() const;
     unsigned int drawCount() const { return frameBatches; }
     static std::filesystem::path executableDirectory();

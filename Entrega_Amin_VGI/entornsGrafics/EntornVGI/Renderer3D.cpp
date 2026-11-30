@@ -195,15 +195,25 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
     hud.background(g,width,height);
     camera(presentation,g.player.x,g.playerZ,cockpit);
     glm::mat4 shipOrientation(1.f);
-    if (!presentation && g.orbitalFight()) {
+    if (!presentation && g.usesOrbit()) {
         const auto axes = g.orbit.axes();
         const glm::vec3 right(axes.right.x, axes.right.y, axes.right.z);
         const glm::vec3 forward(axes.forward.x, axes.forward.y, axes.forward.z);
         const glm::vec3 up(axes.up.x, axes.up.y, axes.up.z);
         shipOrientation = glm::mat4(glm::vec4(right,0), glm::vec4(forward,0), glm::vec4(up,0), glm::vec4(0,0,0,1));
-        const auto& boss = g.enemies.front();
-        eye = glm::vec3(g.player.x,g.player.y,g.playerZ) - 7.f*forward + 2.3f*up;
-        view = glm::lookAt(eye, glm::vec3(boss.pos.x,boss.pos.y,boss.z), up);
+        const glm::vec3 pilot(g.player.x,g.player.y,g.playerZ);
+        if (g.formationOrbit()) {
+            const auto center = Game3D::FormationCenter;
+            // Seguir parte del desplazamiento mantiene la nave a la vista sin
+            // arrastrar el bloque hasta el borde al apuntar a una esquina.
+            const auto follow = .55f * g.formationOffset.x * right + .75f * g.formationOffset.y * up;
+            eye = pilot - 11.f*forward + 2.2f*up;
+            view = glm::lookAt(eye, glm::vec3(center.x,center.y,center.z) + follow, up);
+        } else {
+            const auto& boss = g.enemies.front();
+            eye = pilot - 7.f*forward + 2.3f*up;
+            view = glm::lookAt(eye, glm::vec3(boss.pos.x,boss.pos.y,boss.z), up);
+        }
     }
     if(g.rogueMode&&!presentation&&g.damageFlash>0) {
         const float intensity=std::min(1.f,g.damageFlash/.35f);
@@ -266,7 +276,17 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
         // Los materiales del planeta y la estación son oscuros. El relleno
         // deja visibles los relieves laterales incluso en un proyector.
         const auto sceneryTint = glm::vec3(1.65f, 2.f, 2.15f) * glm::mix(glm::vec3(1.f), accent, .15f);
-        instance(models.scenery, glm::mat4(1), glm::vec4(sceneryTint, 1), .3f);
+        glm::mat4 sceneryModel(1);
+        if (g.formationOrbit()) {
+            // En el pasillo bastaba con apartar las rocas hacia los lados.
+            // Desde atrás también han de quedar fuera del recorrido de la cámara.
+            const auto block = Game3D::FormationCenter;
+            const glm::vec3 center(block.x,block.y,block.z);
+            sceneryModel = glm::translate(sceneryModel,center);
+            sceneryModel = glm::scale(sceneryModel,glm::vec3(2.6f));
+            sceneryModel = glm::translate(sceneryModel,-center);
+        }
+        instance(models.scenery, sceneryModel, glm::vec4(sceneryTint, 1), .3f);
         for(const auto& e:g.enemies)if(e.alive&&e.timer>=0){
             auto model=transform({e.pos.x,e.pos.y,e.z});
             if (e.type == 2) {
@@ -286,7 +306,8 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
             model=glm::scale(model,glm::vec3(e.type==2?Game3D::BossScale:Game3D::EnemyScale));
             const bool warning=e.phase==EnemyPhase::Warning;
             const float warningPulse=warning?.5f-.5f*std::cos(e.timer*15.707963f):0.f;
-            const auto& mesh=e.type<2&&e.pos.y-g.player.y>10.f?models.distantEnemies[e.type]:models.enemies[std::clamp(e.type,0,2)];
+            const bool distant = glm::distance(eye,glm::vec3(e.pos.x,e.pos.y,e.z)) > 18.f;
+            const auto& mesh=e.type<2&&distant?models.distantEnemies[e.type]:models.enemies[std::clamp(e.type,0,2)];
             // Signal the attack on the actual hull, without a target marker.
             const glm::vec4 warningTint(1.f+.6f*warningPulse,1.f+.4f*warningPulse,1.f-.55f*warningPulse,1);
             instance(mesh,model,
@@ -309,7 +330,7 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
         if(cockpit)instance(models.cockpit,transform({g.player.x,g.player.y,g.playerZ}));
         else if(g.respawn==0&&(g.rogueMode?g.health>0:g.lives>0)){
             auto model=transform({g.player.x,g.player.y,g.playerZ}) * shipOrientation;
-            if (!g.orbitalFight()) {
+            if (!g.usesOrbit()) {
                 const float vx=(g.player.x-g.previousPlayer.x)/Game3D::Step;
                 const float vz=(g.playerZ-g.previousPlayerZ)/Game3D::Step;
                 model=glm::rotate(model,std::clamp(-vx*.045f,-.27f,.27f),glm::vec3(0,1,0));
@@ -321,17 +342,34 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
     }
     glBindVertexArray(0);
     if(!wireframeMode)particles.draw(g,view,projection,accent,paintFor(g.currentSkin()).accent);
-    hud.overlay(g,width,height);
+    Vec2 sight{};
+    const Enemy* aligned = nullptr;
+    if (g.formationOrbit() && g.phase==Phase::Playing) {
+        const auto axes = g.shipAxes();
+        aligned = g.aimTarget(0.f);
+        // Proyectamos la línea real de fuego a la profundidad del blanco o,
+        // si el espacio está libre, al plano que pasa por el centro del bloque.
+        const float depth = aligned ? axes.toLocal(aligned->pos.x-g.player.x, aligned->pos.y-g.player.y,
+            aligned->z-g.playerZ).y : g.orbit.radius;
+        const auto offset = axes.toWorld(0,depth,0);
+        const auto clip = projection * view * glm::vec4(g.player.x+offset.x,g.player.y+offset.y,g.playerZ+offset.z,1);
+        sight = {(1.f+clip.x/clip.w)*640.f,(1.f-clip.y/clip.w)*360.f};
+    }
+    hud.overlay(g,width,height,sight,aligned!=nullptr);
     finishSmoothFrame(destination);
 }
 bool Renderer3D::orbitInFrame(const Game3D& game) const {
-    if (!game.orbitalFight()) return false;
+    if (!game.usesOrbit()) return false;
     const auto& boss = game.enemies.front();
     const auto position = [&](float x, float y, float z) {
         return projection * view * glm::vec4(x,y,z,1);
     };
-    const auto target = position(boss.pos.x, boss.pos.y, boss.z);
+    const auto center = Game3D::FormationCenter;
+    const auto target = game.formationOrbit() ? position(center.x,center.y,center.z) : position(boss.pos.x,boss.pos.y,boss.z);
     const auto pilot = position(game.player.x, game.player.y, game.playerZ);
+    if (game.formationOrbit())
+        return target.w>0 && pilot.w>0 && std::abs(target.x/target.w)<.94f && std::abs(target.y/target.w)<.94f &&
+            std::abs(pilot.x/pilot.w)<.94f && std::abs(pilot.y/pilot.w)<.94f;
     return target.w>0 && pilot.w>0 && std::abs(target.x/target.w)<.015f &&
         std::abs(target.y/target.w)<.015f && std::abs(pilot.x/pilot.w)<.05f &&
         pilot.y/pilot.w>-.9f && pilot.y/pilot.w<-.15f;

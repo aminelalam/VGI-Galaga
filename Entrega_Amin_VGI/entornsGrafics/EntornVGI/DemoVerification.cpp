@@ -426,23 +426,120 @@ bool CEntornVGIView::VerifyDemoRendering() {
         captureFormation(1,FormationShape::Square,"47-formacion-cuadrada");
         measureFrame(gameRenderer,game,"square-16",report);
 
+        // Arrastrar en la ventana permite comprobar también la conversión
+        // de píxeles a ángulos, tal y como se usa al jugar.
+        const Game3D frontBlock=game;
+        auto dragAroundBlock = [&](float yaw, float pitch) {
+            CRect client;
+            GetClientRect(&client);
+            constexpr float pi=3.14159265f;
+            const auto center=client.CenterPoint();
+            const CPoint delta(int(std::lround(yaw * client.Height()/pi)),int(std::lround(-pitch * client.Height()/pi)));
+            const CPoint from(center.x-delta.x/2,center.y-delta.y/2);
+            const CPoint to(from.x+delta.x,from.y+delta.y);
+            OnLButtonDown(MK_LBUTTON,from);
+            OnMouseMove(MK_LBUTTON,to);
+            OnLButtonUp(0,to);
+            float appliedYaw=0.f, appliedPitch=0.f;
+            for (int tick=0;tick<120;++tick) {
+                const auto controls=ReadGameInput();
+                if (controls.orbitDragX==0.f && controls.orbitDragY==0.f) break;
+                appliedYaw+=controls.orbitDragX;
+                appliedPitch+=controls.orbitDragY;
+                game.update(controls);
+            }
+            if (std::abs(appliedYaw-yaw)>.015f || std::abs(appliedPitch-pitch)>.015f)
+                throw std::runtime_error("formation orbit lost a native mouse drag");
+        };
+        const auto captureOrbit = [&](const char* filename) {
+            capture(filename);
+            if (!gameRenderer.orbitInFrame(game))
+                throw std::runtime_error(std::string("pilot or block outside camera frame: ") + filename);
+        };
+        origin="one stationary 4x4 formation observed from an oblique angle, the flank and rear with mouse drags";
+        dragAroundBlock(.64f,.24f);
+        for (int tick=0;tick<24;++tick) game.update({});
+        captureOrbit("57-bloque-en-perspectiva");
+        game=frontBlock;
+        dragAroundBlock(1.5707963f,0.f);
+        for (int tick=0;tick<24;++tick) game.update({});
+        captureOrbit("54-bloque-lateral");
+        const auto beforeTurn=game.enemies.front().forward;
+        dragAroundBlock(1.5707963f,0.f);
+        for (int tick=0;tick<38;++tick) game.update({});
+        captureOrbit("55-bloque-retaguardia");
+        const auto& turned=game.enemies.front();
+        if (game.player.y <= Game3D::FormationCenter.y || turned.forward.y<=.55f ||
+            turned.forward.y-beforeTurn.y<.3f)
+            throw std::runtime_error("enemy hull did not turn towards the pilot behind the block");
+        for (std::size_t i=0;i<game.enemies.size();++i) {
+            const auto& front=frontBlock.enemies[i];
+            const auto& rear=game.enemies[i];
+            if (front.pos.x!=rear.pos.x || front.pos.y!=rear.pos.y || front.z!=rear.z)
+                throw std::runtime_error("orbiting moved a ship out of its matrix cell");
+        }
+        report<<"PASS formation orbit: same sixteen world positions, native side and rear views, independent hull rotation\n";
+        game=frontBlock;
+
+        // A ras del cuadrado la última fila tapa a las otras tres. Alineamos
+        // el cañón simple con un blindado por detrás mediante los mandos reales.
+        dragAroundBlock(3.14159265f,-game.orbit.elevation);
+        const auto rearTarget=std::find_if(game.enemies.begin(),game.enemies.end(),[&](const Enemy& e) {
+            return e.row==game.formationSide-1 && e.column==game.formationSide/2;
+        });
+        if (rearTarget==game.enemies.end()) throw std::runtime_error("missing rear matrix cell");
+        const int rearId=rearTarget->id, initialHull=rearTarget->hp;
+        bool fired=false, rearHit=false;
+        for (int tick=0;tick<100 && !rearHit;++tick) {
+            const auto axes=game.shipAxes();
+            const FlightVector delta{rearTarget->pos.x-game.player.x,rearTarget->pos.y-game.player.y,rearTarget->z-game.playerZ};
+            const float sideways=delta.x*axes.right.x + delta.y*axes.right.y + delta.z*axes.right.z;
+            const float vertical=delta.x*axes.up.x + delta.y*axes.up.y + delta.z*axes.up.z;
+            if (std::abs(sideways)>.09f) GameKeyDown(sideways>0 ? 'D' : 'A',0);
+            if (std::abs(vertical)>.09f) GameKeyDown(vertical>0 ? 'W' : 'S',0);
+            if (!fired && std::hypot(sideways,vertical)<.14f) {
+                GameKeyDown(VK_SPACE,0);
+                fired=true;
+            }
+            game.update(ReadGameInput());
+            for (UINT keyCode : {UINT('A'),UINT('D'),UINT('W'),UINT('S'),UINT(VK_SPACE)}) OnKeyUp(keyCode,1,0);
+            rearHit=rearTarget->hp<initialHull;
+        }
+        if (!fired || !rearHit || std::any_of(game.enemies.begin(),game.enemies.end(),[&](const Enemy& e){
+                return e.id!=rearId && e.hp!=e.maxHp;
+            })) throw std::runtime_error("manual rear shot did not hit the first hull in the line");
+        origin="single rear shot through keyboard controls, all sixteen matrix slots still occupied";
+        captureOrbit("56-disparo-trasero");
+        report<<"PASS keyboard strafe and single shot from behind: rear armour hit before three farther rows\n";
+        game=frontBlock;
+
         // Seguimos una sola partida. Moverse después del aviso deja pasar el
         // convoy entero y permite fotografiar los dos flancos de esa matriz.
         origin="one ordinary square wave; player dodges the three attack lines without firing";
         const char* dives[]{"37-picados-en-fila","48-flanco-derecho","49-flanco-izquierdo"};
+        // En el ataque frontal se ven las cuatro juntas justo después de que
+        // la primera rebase al piloto. En los flancos se ven durante la salida.
+        const EnemyPhase capturePhase[]{EnemyPhase::Returning, EnemyPhase::Diving, EnemyPhase::Diving};
+        const float captureTime[]{.37f, 2.65f, 1.08f};
         for (int group=0; group<3; ++group) {
             bool warned=false, dived=false, returned=false;
             bool regrouped = false;
             for (int tick=0; tick<60*22 && game.phase==Phase::Playing && !regrouped; ++tick) {
                 // Un óvalo suave deja pasar a la escuadra sin disparar.
                 // El piloto solo pulsa los mismos cuatro mandos de la partida.
+                const auto axes = game.shipAxes();
+                const auto center = Game3D::FormationCenter;
+                const FlightVector relative{game.player.x-center.x,game.player.y-center.y,game.playerZ-center.z};
+                const auto offset = [&](FlightVector axis) {
+                    return relative.x*axis.x + relative.y*axis.y + relative.z*axis.z;
+                };
                 const float targetX = 4.5f * std::sin(game.time * .4f);
                 const float targetZ = 2.f * std::cos(game.time * .4f);
                 Input steer;
-                steer.left = game.player.x > targetX + .08f;
-                steer.right = game.player.x < targetX - .08f;
-                steer.down = game.playerZ > targetZ + .08f;
-                steer.up = game.playerZ < targetZ - .08f;
+                steer.left = offset(axes.right) > targetX + .08f;
+                steer.right = offset(axes.right) < targetX - .08f;
+                steer.down = offset(axes.up) > targetZ + .08f;
+                steer.up = offset(axes.up) < targetZ - .08f;
                 game.update(steer);
                 const auto leader=std::find_if(game.enemies.begin(),game.enemies.end(),[](const Enemy& e) {
                     return e.alive && e.launchOrder==0 && (e.phase==EnemyPhase::Diving || e.phase==EnemyPhase::Returning);
@@ -459,13 +556,13 @@ bool CEntornVGIView::VerifyDemoRendering() {
                     if (group==0) capture("36-aviso-vanguardia");
                     warned=true;
                 }
-                if (leader!=game.enemies.end() && leader->phase==EnemyPhase::Diving &&
-                    leader->timer>=2.65f && !dived) {
+                if (leader!=game.enemies.end() && leader->phase==capturePhase[group] &&
+                    leader->timer>=captureTime[group] && !dived) {
                     capture(dives[group]);
                     dived=true;
                 }
                 if (leader!=game.enemies.end() && leader->phase==EnemyPhase::Returning &&
-                    leader->timer>=1.85f && !returned) {
+                    leader->timer>=1.94f && !returned) {
                     if (group==0) capture("50-regreso-batallon");
                     returned=true;
                 }

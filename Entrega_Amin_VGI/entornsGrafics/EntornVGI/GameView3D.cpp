@@ -174,7 +174,7 @@ void CEntornVGIView::EndOrbitDrag() {
 
 bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
     using namespace galaga;
-    if (game.phase == Phase::Playing && game.orbitalFight()) {
+    if (game.phase == Phase::Playing && game.usesOrbit()) {
         if (activate) {
             orbitDragging = true;
             orbitPointer = point;
@@ -288,15 +288,32 @@ bool CEntornVGIView::GamePointer(CPoint point, bool activate) {
     }
 }
 galaga::Input CEntornVGIView::ReadGameInput() {
-    galaga::Input input{gameKeys['A'] || gameKeys[VK_LEFT],gameKeys['D'] || gameKeys[VK_RIGHT],gameKeys[VK_SPACE],
-        gameKeys['W'] || gameKeys[VK_UP],gameKeys['S'] || gameKeys[VK_DOWN],gameKeys['Q'],gameKeys['R'],gameKeys['F']};
+    const bool block = game.formationOrbit();
+    galaga::Input input{gameKeys['A'] || (!block && gameKeys[VK_LEFT]), gameKeys['D'] || (!block && gameKeys[VK_RIGHT]),
+        gameKeys[VK_SPACE], gameKeys['W'] || (!block && gameKeys[VK_UP]), gameKeys['S'] || (!block && gameKeys[VK_DOWN]),
+        gameKeys['Q'], gameKeys['R'], gameKeys['F']};
     if (orbitPending.x || orbitPending.y) {
         CRect client;
         GetClientRect(&client);
         const float sensitivity = 3.14159265f / std::max(1, int(client.Height()));
-        input.orbitDragX = orbitPending.x * sensitivity;
-        input.orbitDragY = -orbitPending.y * sensitivity;
-        orbitPending = CPoint(0, 0);
+        CPoint motion = orbitPending;
+        if (block) {
+            // Un evento de ratón puede acumular casi media vuelta. Se reparte
+            // en pasos cortos para que el barrido del casco siga el arco.
+            const int pixels = std::max(1, int(.12f / sensitivity));
+            motion.x = std::clamp<LONG>(motion.x,-pixels,pixels);
+            motion.y = std::clamp<LONG>(motion.y,-pixels,pixels);
+        }
+        input.orbitDragX = motion.x * sensitivity;
+        input.orbitDragY = -motion.y * sensitivity;
+        orbitPending -= motion;
+    }
+    if (block) {
+        // Cada lectura corresponde a un paso fijo. Flechas y ratón rodean
+        // el bloque; WASD desplaza físicamente la nave para apuntar a una celda.
+        constexpr float turn = 1.25f * galaga::Game3D::Step;
+        input.orbitDragX += (int(gameKeys[VK_RIGHT])-int(gameKeys[VK_LEFT])) * turn;
+        input.orbitDragY += (int(gameKeys[VK_UP])-int(gameKeys[VK_DOWN])) * turn;
     }
     return input;
 }

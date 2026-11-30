@@ -8,6 +8,13 @@ struct FlightVector { float x, y, z; };
 struct FlightAxes {
     FlightVector right, forward, up;
 
+    // En una base ortonormal, cada producto escalar es la coordenada
+    // sobre ese eje: derecha del piloto, profundidad y altura local.
+    FlightVector toLocal(float x, float y, float z) const {
+        return {right.x*x + right.y*y + right.z*z, forward.x*x + forward.y*y + forward.z*z,
+                up.x*x + up.y*y + up.z*z};
+    }
+
     FlightVector toWorld(float x, float y, float z) const {
         return {right.x*x + forward.x*y + up.x*z,
                 right.y*x + forward.y*y + up.y*z,
