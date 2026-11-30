@@ -8,6 +8,8 @@ Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acomp
 
 ## Jugar
 
+[Descargar la demo para Windows x64](TrabajoFinal/Galaga3D-TrabajoFinal-Windows.zip?raw=true)
+
 1. Abre **INICIAR.cmd** o haz doble clic en **Galaga3D.exe** dentro de la carpeta **Galaga3D-TrabajoFinal**. Si usas el ZIP, extrae primero la carpeta completa.
 2. En la portada pulsa **Iniciar partida**. Elige **Normal** o **Difícil**, selecciona **Flecha**, **Delta** o **Doble Motor** y pulsa **Despegar**. Con el teclado, usa **Tab** para alternar la dificultad, **1–3** para elegir nave e **Intro** para despegar.
 3. Apunta a una nave con el **ratón** y dispara con **clic izquierdo**. Mantén el botón pulsado para seguir disparando. En formación, **WASD** desplaza tu nave. Mantén **Mayús** mientras usas **WASD** para rodear el grupo sin quitar la mano del ratón. También puedes girar con las **flechas**. **Q** lanza el misil especial.
