@@ -28,10 +28,14 @@ private:
     ModelLibrary models;
     ParticleRenderer particles;
     unsigned int program=0,draws=0;
+    unsigned int waveProgram=0,waveVao=0;
+    int waveViewProjection=-1,waveCenter=-1,waveEye=-1,waveParams=-1,waveLimits=-1,waveGrid=-1;
+    void drawWave(const Game3D& game);
     int modelLocation=-1,viewLocation=-1,projectionLocation=-1,normalLocation=-1,tintLocation=-1,eyeLocation=-1;
     int emissionLocation=-1,ambientLocation=-1,diffuseLocation=-1,specularLocation=-1,shininessLocation=-1;
     int lightPositionLocation=-1,lightDiffuseLocation=-1,lightSpecularLocation=-1,ambientLightLocation=-1;
     int pulsePositionLocation=-1,pulseLightLocation=-1;
+    int cockpitThrustLocation=-1;
     int skinColorLocation=-1,skinAccentLocation=-1,skinAmountLocation=-1,skinPatternLocation=-1;
     glm::mat4 view{1},projection{1};
     glm::vec3 eye{0,-4.5f,22};

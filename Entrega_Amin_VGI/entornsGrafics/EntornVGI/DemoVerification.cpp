@@ -2,6 +2,7 @@
 #include "EntornVGIDoc.h"
 #include "EntornVGIView.h"
 #include "DemoMenuLayout.h"
+#include "OffscreenContacts.h"
 #include "VerificationPilot.h"
 #include "RogueProfileStorage.h"
 #include <algorithm>
@@ -425,7 +426,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
                 Input turn;
                 // La diagonal separa en la imagen las tres capas de la figura.
                 if (tick<25 && (expected==FormationShape::Prism || expected==FormationShape::Pyramid))
-                    turn.orbitYaw=Game3D::OrbitTurnStep;
+                    turn.orbitSteer.x=1.f;
                 game.update(turn);
             }
             if (game.level!=sector || game.formationShape!=expected || game.remaining()!=count)
@@ -464,12 +465,13 @@ bool CEntornVGIView::VerifyDemoRendering() {
         origin="one pyramid during a complete keyboard orbit, starting before the first dive";
         game.startRun(8);
         holdOrbit(VK_RIGHT,25);
-        const auto initialUp=game.shipAxes().up;
         for (int tick=0;tick<48;++tick) game.update({});
-        holdOrbit('W',151,true);
+        const auto initialUp=game.shipAxes().up;
+        holdOrbit('W',152,true);
         if (game.shipAxes().up.z>-.8f) throw std::runtime_error("camera did not invert with Shift+W");
         captureOrbit("58-vuelo-invertido");
-        holdOrbit('W',151,true);
+        holdOrbit('W',152,true);
+        for (int tick=0;tick<12;++tick) game.update({});
         const auto returnedUp=game.shipAxes().up;
         if (std::hypot(returnedUp.x-initialUp.x,returnedUp.y-initialUp.y,returnedUp.z-initialUp.z)>.035f)
             throw std::runtime_error("complete vertical keyboard orbit did not restore the camera");
@@ -543,7 +545,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
         OnRButtonDown(MK_RBUTTON,emptyPixel);
         OnMouseMove(MK_RBUTTON,targetPixel);
         const auto mouseOnly=ReadGameInput();
-        if (mouseOnly.fire || !game.pointerAim.active || mouseOnly.orbitYaw!=0.f || mouseOnly.orbitPitch!=0.f)
+        if (mouseOnly.fire || !game.pointerAim.active || mouseOnly.orbitSteer.x!=0.f || mouseOnly.orbitSteer.y!=0.f)
             throw std::runtime_error("right mouse drag changed flight controls");
         game.update(mouseOnly);
         OnRButtonUp(0,targetPixel);
@@ -555,7 +557,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
         OnLButtonDown(MK_LBUTTON,targetPixel);
         GameKeyDown('A',0);
         const auto strafe=ReadGameInput();
-        if (!strafe.fire || !strafe.left || strafe.orbitYaw!=0.f || !game.pointerAim.active)
+        if (!strafe.fire || !strafe.left || strafe.orbitSteer.x!=0.f || !game.pointerAim.active)
             throw std::runtime_error("held mouse fire and keyboard strafe are not independent");
         const auto pixel=game.pointerAim.hudPoint;
         for (int tick=0;tick<10;++tick) game.update(ReadGameInput());
@@ -563,7 +565,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
             throw std::runtime_error("keyboard strafe displaced the cursor");
         GameKeyDown(VK_SHIFT,0);
         const auto turn=ReadGameInput();
-        if (!turn.fire || turn.left || turn.orbitYaw>=0.f || !game.pointerAim.active)
+        if (!turn.fire || turn.left || turn.orbitSteer.x>=0.f || !game.pointerAim.active)
             throw std::runtime_error("Shift+A failed to orbit while holding fire");
         game.update(turn);
         OnKeyUp(VK_SHIFT,1,0);
@@ -577,6 +579,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
         // Seguimos una sola partida. Moverse después del aviso deja pasar el
         // convoy entero y permite fotografiar los dos flancos de esa matriz.
         origin="one ordinary square wave; player dodges the three attack lines without firing";
+        bool edgeCaptured=false;
         const char* dives[]{"37-picados-en-fila","48-flanco-derecho","49-flanco-izquierdo"};
         // En el ataque frontal se ven las naves juntas justo después de que
         // la primera rebase al piloto. En los flancos se ven durante la salida.
@@ -602,6 +605,13 @@ bool CEntornVGIView::VerifyDemoRendering() {
                 steer.down = offset(axes.up) > targetZ + .08f;
                 steer.up = offset(axes.up) < targetZ - .08f;
                 game.update(steer);
+                if (!edgeCaptured) {
+                    const auto marks=offscreenContacts(game,camera3d::scene(game));
+                    if (marks.front().attacking) {
+                        capture("63-aviso-fuera-de-campo");
+                        edgeCaptured=true;
+                    }
+                }
                 const auto leader=std::find_if(game.enemies.begin(),game.enemies.end(),[](const Enemy& e) {
                     return e.alive && e.launchOrder==0 && (e.phase==EnemyPhase::Diving || e.phase==EnemyPhase::Returning);
                 });
@@ -633,6 +643,8 @@ bool CEntornVGIView::VerifyDemoRendering() {
             }
             if (!regrouped) throw std::runtime_error("attack train failed to regroup in ordinary play");
         }
+        if (!edgeCaptured) throw std::runtime_error("no offscreen dive warning during formation flight");
+        report<<"PASS a live formation attack triggered an edge warning during ordinary flight\n";
         report<<"PASS filled square: lower row and both depth flanks dive, turn and dock in one run\n";
 
         origin="sector entry fixture; ordinary flight inside the meteor corridor";
@@ -710,6 +722,60 @@ bool CEntornVGIView::VerifyDemoRendering() {
             if (!atPilot) throw std::runtime_error("equatorial front never reached pilot radius");
         }
         report<<"PASS orbital scanner: same radius, hull hit inside and clear passage above the equatorial belt\n";
+
+        origin="formation flight: native lateral thrust, coast and counter-thrust";
+        ClearGameInput();
+        game=frontBlock;
+        GameKeyDown('D',0);
+        for (int tick=0;tick<8;++tick) game.update(ReadGameInput());
+        if (game.lateralThrust<=0.f) throw std::runtime_error("starboard movement had no port thrust");
+        capture("64-propulsor-lateral");
+        key('C');
+        if (!game.combatCockpit) throw std::runtime_error("cockpit shortcut failed");
+        origin="cockpit while D accelerates the ship right; illuminated port panel";
+        capture("66-cabina-empuje");
+        OnKeyUp('D',1,0);
+        const float coastSpeed=game.flightVelocity.x, startX=game.formationOffset.x;
+        for (int tick=0;tick<18;++tick) game.update(ReadGameInput());
+        if (game.lateralThrust!=0.f || game.flightVelocity.x!=coastSpeed || game.formationOffset.x<=startX)
+            throw std::runtime_error("releasing thrust lost lateral drift");
+        GameKeyDown('A',0);
+        game.update(ReadGameInput());
+        if (game.lateralThrust>=0.f || game.flightVelocity.x<=0.f || game.flightVelocity.x>=coastSpeed)
+            throw std::runtime_error("braking did not activate starboard thrust during rightward drift");
+        origin="cockpit while A brakes rightward drift; illuminated starboard panel";
+        capture("67-cabina-frenada");
+        for (int tick=0;tick<30 && game.flightVelocity.x>0.f;++tick) game.update(ReadGameInput());
+        OnKeyUp('A',1,0);
+        game.update(ReadGameInput());
+        if (game.flightVelocity.x!=0.f) throw std::runtime_error("counter-thrust failed to stop lateral drift");
+
+        origin="cockpit selected with C; real mouse reticle and local radar in formation combat";
+        const auto& contact=game.enemies[game.formationSide/2+1];
+        const auto hudPoint=gameRenderer.projectToHud(game,{contact.pos.x,contact.pos.y,contact.z});
+        const auto mouse=clientPoint(hudPoint.x,hudPoint.y);
+        OnMouseMove(0,mouse);
+        FlightVector lockPoint{};
+        const auto* lock=game.pointerTarget(lockPoint);
+        if (!lock) throw std::runtime_error("cockpit reticle lost visible contact");
+        const int cockpitContactId=lock->id, cockpitContactHp=lock->hp;
+        capture("65-cabina-radar");
+        const auto& other=game.enemies.front();
+        const auto otherHud=gameRenderer.projectToHud(game,{other.pos.x,other.pos.y,other.z});
+        OnMouseMove(0,clientPoint(otherHud.x,otherHud.y));
+        const auto* otherLock=game.pointerTarget(lockPoint);
+        if (!otherLock || otherLock==lock) throw std::runtime_error("reticle did not switch radar contact");
+        capture("cabina-radar-otro-contacto");
+        OnMouseMove(0,clientPoint(240,160));
+        if (game.pointerTarget(lockPoint)) throw std::runtime_error("empty cockpit sight kept a radar target");
+        capture("cabina-radar-libre");
+        OnMouseMove(0,mouse);
+        OnLButtonDown(MK_LBUTTON,mouse); OnLButtonUp(0,mouse);
+        for (int tick=0;tick<90 && lock->hp==cockpitContactHp;++tick) game.update(ReadGameInput());
+        if (lock->id!=cockpitContactId || lock->hp>=cockpitContactHp) throw std::runtime_error("cockpit shot missed the indicated contact");
+        key('C'); ClearGameInput();
+        if (game.combatCockpit) throw std::runtime_error("cockpit shortcut did not restore chase view");
+        report<<"PASS lateral thrust, unpowered drift, opposite thrust to stop, cockpit toggle and aimed hit\n";
 
         origin="natural idle run: no injected damage or defeat state";
         game.startRun(0xBADu);

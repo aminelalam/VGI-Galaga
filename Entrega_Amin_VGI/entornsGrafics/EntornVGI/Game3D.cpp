@@ -181,6 +181,8 @@ void Game3D::startSector() {
     player = previousPlayer = {0, -4};
     playerZ = previousPlayerZ = 0;
     flightVelocity = {};
+    lateralBrakePause=lateralThrust=0.f;
+    orbitVelocity = {};
     sparks.clear();
     if (position == 2) startEvasion();
     else if (position == 3) startBoss();
@@ -343,8 +345,9 @@ void Game3D::advanceUi(float dt) {
 }
 
 const Enemy* Game3D::pointerTarget(FlightVector& point) const {
-    const auto& origin = pointerAim.origin;
-    const auto& dir = pointerAim.direction;
+    const auto ray = !pointerAim.active && combatCockpit ? camera3d::pointerRay(*this,{640,360}) : pointerAim;
+    const auto& origin = ray.origin;
+    const auto& dir = ray.direction;
     const auto axes = shipAxes();
     // En espacio libre apuntamos al plano transversal del sector o del jefe.
     const FlightVector center = stage == Stage::Boss && !enemies.empty()
@@ -374,7 +377,7 @@ const Enemy* Game3D::pointerTarget(FlightVector& point) const {
 }
 
 const Enemy* Game3D::aimTarget(float tolerance) const {
-    if (pointerAim.active) {
+    if (sightAim()) {
         FlightVector point;
         return pointerTarget(point);
     }
@@ -687,7 +690,8 @@ void Game3D::firePlayer(Weapon mode) {
     const auto axes = shipAxes();
     const int count = mode == Weapon::Double ? 2 : mode == Weapon::Triple ? 3 : 1;
     FlightVector point{};
-    if (pointerAim.active) pointerTarget(point);
+    const bool aimed=sightAim();
+    if (aimed) pointerTarget(point);
     for (int index = 0; index < count; ++index) {
         const float spread = index - (count - 1) * .5f;
         Bullet shot;
@@ -702,7 +706,7 @@ void Game3D::firePlayer(Weapon mode) {
         const float lateral = mode == Weapon::Triple ? spread * 2.8f : 0.f;
         const float speed = mode == Weapon::Missile ? 23.f : PlayerShotSpeed;
         auto velocity = axes.toWorld(lateral, std::sqrt(speed*speed - lateral*lateral), 0);
-        if (pointerAim.active) {
+        if (aimed) {
             const float dx = point.x-shot.pos.x, dy = point.y-shot.pos.y, dz = point.z-shot.z;
             const float length = std::sqrt(dx*dx + dy*dy + dz*dz);
             if (length > .001f) {
@@ -719,7 +723,7 @@ void Game3D::firePlayer(Weapon mode) {
         if (mode == Weapon::Missile) {
             shot.damage = 4 + (rogueMode ? modulePower(ModuleType::Damage) + 2 * modulePower(ModuleType::Missile) : 0);
             shot.radius = .24f;
-            if (const Enemy* target = pointerAim.active ? nullptr : aimTarget()) {
+            if (const Enemy* target = aimed ? nullptr : aimTarget()) {
                 const float dx = target->pos.x - shot.pos.x;
                 const float dy = target->pos.y - shot.pos.y;
                 const float dz = target->z - shot.z;
@@ -763,6 +767,36 @@ void moveWithin(float& position, float step, float& velocity, float low, float h
 }
 }
 
+float Game3D::moveLateral(float command,float topSpeed,float dt) {
+    float& v=flightVelocity.x;
+    lateralThrust=0.f;
+    if (command==0.f) {
+        lateralBrakePause=0.f;
+        return v*dt;
+    }
+    const float initial=v;
+    const float frameTime=dt;
+    float travel=0.f;
+    if (v*command<0.f) {
+        const float stopTime=std::abs(v)/(6.f*topSpeed*std::abs(command));
+        const float step=std::min(dt,stopTime);
+        v=step>=stopTime ? 0.f : v+std::copysign(6.f*topSpeed*std::abs(command)*step,command);
+        travel=.5f*(initial+v)*step;
+        dt-=step;
+        // Margen para soltar el contramando con la nave parada.
+        if (v==0.f) lateralBrakePause=.10f;
+    }
+    const float dwell=std::min(dt,lateralBrakePause);
+    lateralBrakePause-=dwell;
+    dt-=dwell;
+    if (dt>0.f && std::abs(v)<std::abs(command)*topSpeed)
+        travel+=integrateThruster(v,command*topSpeed,topSpeed,dt);
+    else travel+=v*dt;
+    if (frameTime>0.f)
+        lateralThrust=std::clamp((v-initial)/(4.f*topSpeed*frameTime),-1.f,1.f);
+    return travel;
+}
+
 void Game3D::movePlayer(const Input& input, float dt) {
     previousPlayer = player;
     previousPlayerZ = playerZ;
@@ -774,6 +808,8 @@ void Game3D::movePlayer(const Input& input, float dt) {
             player = previousPlayer = {0, -4};
             playerZ = previousPlayerZ = 0;
             flightVelocity = {};
+            lateralBrakePause=lateralThrust=0.f;
+            orbitVelocity = {};
         }
         return;
     }
@@ -786,17 +822,22 @@ void Game3D::movePlayer(const Input& input, float dt) {
         dz /= length;
     }
     const float flightSpeed = rogueMode ? std::min(9.5f, 6.f * (1.f + .08f * modulePower(ModuleType::Engine))) : 6.f;
-    const float right = rogueMode ? integrateThruster(flightVelocity.x, dx*flightSpeed, flightSpeed, dt) : dx*flightSpeed*dt;
+    const float right = moveLateral(dx,flightSpeed,dt);
     const float rise = rogueMode ? integrateThruster(flightVelocity.z, dz*flightSpeed, flightSpeed, dt) : dz*flightSpeed*dt;
     if (usesOrbit()) {
         const bool block = formationOrbit();
+        const float inputLength = std::max(1.f, std::hypot(input.orbitSteer.x, input.orbitSteer.y));
+        const float turnScale = OrbitTurnSpeed / inputLength;
+        float yaw = input.orbitYaw + integrateThruster(orbitVelocity.x, input.orbitSteer.x * turnScale, OrbitTurnSpeed, dt);
+        float pitch = input.orbitPitch + integrateThruster(orbitVelocity.y, input.orbitSteer.y * turnScale, OrbitTurnSpeed, dt);
         if (block) {
             moveWithin(formationOffset.x, right, flightVelocity.x, -FormationStrafeLimit, FormationStrafeLimit);
             moveWithin(formationOffset.y, rise, flightVelocity.z, -FormationStrafeLimit, FormationStrafeLimit);
-            orbit.turn(input.orbitYaw, input.orbitPitch);
         } else {
-            orbit.turn(input.orbitYaw + right / orbit.radius, input.orbitPitch + rise / orbit.radius);
+            yaw += right / orbit.radius;
+            pitch += rise / orbit.radius;
         }
+        orbit.turn(yaw, pitch);
         const float radialTarget = (int(input.retreat) - int(input.approach)) * flightSpeed;
         const float radialStep = integrateThruster(flightVelocity.y, radialTarget, flightSpeed, dt);
         moveWithin(orbit.radius, radialStep, flightVelocity.y, block ? FormationMinRadius : BossOrbit::MinRadius,

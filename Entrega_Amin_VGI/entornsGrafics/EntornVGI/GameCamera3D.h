@@ -26,13 +26,13 @@ inline Frame base(bool menu, float playerX, float playerZ, bool cockpit) {
         const float follow=playerX*.75f;
         frame.eye={follow,-12.5f,playerZ+2.3f};
         frame.view=glm::lookAt(frame.eye,glm::vec3(follow,18,playerZ+.6f),glm::vec3(0,0,1));
-        frame.projection=glm::perspective(glm::radians(42.f),1280.f/720.f,.1f,250.f);
+        frame.projection=glm::perspective(glm::radians(55.f),1280.f/720.f,.1f,250.f);
     }
     return frame;
 }
 
 inline Frame scene(const Game3D& g) {
-    const bool presentation = isBaseScreen(g.phase), cockpit = g.stage == Stage::Evasion;
+    const bool presentation = isBaseScreen(g.phase), cockpit = g.cockpitView();
     auto frame = base(presentation,g.player.x,g.playerZ,cockpit);
     if (!presentation && g.usesOrbit()) {
         const auto axes = g.orbit.axes();
@@ -41,7 +41,10 @@ inline Frame scene(const Game3D& g) {
         const glm::vec3 up(axes.up.x, axes.up.y, axes.up.z);
         frame.shipOrientation = glm::mat4(glm::vec4(right,0), glm::vec4(forward,0), glm::vec4(up,0), glm::vec4(0,0,0,1));
         const glm::vec3 pilot(g.player.x,g.player.y,g.playerZ);
-        if (g.formationOrbit()) {
+        if (cockpit) {
+            frame.eye=pilot+.10f*forward+.25f*up;
+            frame.view=glm::lookAt(frame.eye,frame.eye+forward,up);
+        } else if (g.formationOrbit()) {
             const auto center = Game3D::FormationCenter;
             // Seguir parte del desplazamiento mantiene la nave a la vista sin
             // arrastrar el bloque hasta el borde al apuntar a una esquina.
@@ -54,7 +57,7 @@ inline Frame scene(const Game3D& g) {
             frame.view = glm::lookAt(frame.eye, glm::vec3(boss.pos.x,boss.pos.y,boss.z), up);
         }
     }
-    if(g.rogueMode&&!presentation&&g.damageFlash>0) {
+    if(g.rogueMode&&!presentation&&!cockpit&&g.damageFlash>0) {
         const float intensity=std::min(1.f,g.damageFlash/.35f);
         frame.view=glm::translate(glm::mat4(1),glm::vec3(std::sin(g.time*105.f)*.055f*intensity,
             std::cos(g.time*87.f)*.035f*intensity,0))*frame.view;

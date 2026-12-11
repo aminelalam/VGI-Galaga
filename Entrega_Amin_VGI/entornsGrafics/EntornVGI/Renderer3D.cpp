@@ -21,6 +21,27 @@ GLuint compileFile(GLenum type,const wchar_t* name){
     if(!ok){char log[4096]{};glGetShaderInfoLog(sh,sizeof(log),nullptr,log);glDeleteShader(sh);throw std::runtime_error(log);}
     return sh;
 }
+GLuint linkFiles(const wchar_t* vertexFile, const wchar_t* fragmentFile) {
+    GLuint vs=0, fs=0, linked=0;
+    try {
+        vs=compileFile(GL_VERTEX_SHADER,vertexFile);
+        fs=compileFile(GL_FRAGMENT_SHADER,fragmentFile);
+        linked=glCreateProgram();
+        glAttachShader(linked,vs); glAttachShader(linked,fs); glLinkProgram(linked);
+        GLint ok=0; glGetProgramiv(linked,GL_LINK_STATUS,&ok);
+        if (!ok) {
+            char log[4096]{}; glGetProgramInfoLog(linked,sizeof(log),nullptr,log);
+            throw std::runtime_error(log);
+        }
+    } catch (...) {
+        if (linked) glDeleteProgram(linked);
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
+        throw;
+    }
+    glDeleteShader(vs); glDeleteShader(fs);
+    return linked;
+}
 glm::mat4 transform(glm::vec3 position,glm::vec3 scale=glm::vec3(1),float angle=0){
     // Column vectors: scale locally, rotate locally, translate in world space.
     return glm::translate(glm::mat4(1),position)*glm::rotate(glm::mat4(1),angle,glm::vec3(0,0,1))*glm::scale(glm::mat4(1),scale);
@@ -54,13 +75,17 @@ void Renderer3D::initialize(){
     GLint supportedSamples = 0;
     glGetIntegerv(GL_MAX_SAMPLES, &supportedSamples);
     sampleCount = std::min(4, supportedSamples);
-    GLuint v=0,f=0;
     try{
-        v=compileFile(GL_VERTEX_SHADER,L"galaga3d.vert");f=compileFile(GL_FRAGMENT_SHADER,L"galaga3d.frag");
-        program=glCreateProgram();glAttachShader(program,v);glAttachShader(program,f);glLinkProgram(program);
-        glDeleteShader(v);v=0;glDeleteShader(f);f=0;
-        GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);
-        if(!ok){char log[4096]{};glGetProgramInfoLog(program,sizeof(log),nullptr,log);throw std::runtime_error(log);}
+        program=linkFiles(L"galaga3d.vert",L"galaga3d.frag");
+        waveProgram=linkFiles(L"shockfront.vert",L"shockfront.frag");
+        waveViewProjection=glGetUniformLocation(waveProgram,"viewProjection");
+        waveCenter=glGetUniformLocation(waveProgram,"center");
+        waveEye=glGetUniformLocation(waveProgram,"eye");
+        waveParams=glGetUniformLocation(waveProgram,"wave");
+        waveLimits=glGetUniformLocation(waveProgram,"latitudes");
+        waveGrid=glGetUniformLocation(waveProgram,"grid");
+        glGenVertexArrays(1,&waveVao);
+        glBindVertexArray(waveVao); glBindVertexArray(0);
         auto uniform=[&](const char* name){int loc=glGetUniformLocation(program,name);if(loc<0)throw std::runtime_error(std::string("Uniform no activo: ")+name);return loc;};
         modelLocation=uniform("model");viewLocation=uniform("view");projectionLocation=uniform("projection");
         normalLocation=uniform("normalMatrix");tintLocation=uniform("tint");eyeLocation=uniform("eye");
@@ -75,11 +100,12 @@ void Renderer3D::initialize(){
         ambientLightLocation=uniform("ambientLight");
         pulsePositionLocation=uniform("pulsePosition");
         pulseLightLocation=uniform("pulseLight");
+        cockpitThrustLocation=uniform("cockpitThrust");
         skinColorLocation=uniform("skinColor");skinAccentLocation=uniform("skinAccent");
         skinAmountLocation=uniform("skinAmount");skinPatternLocation=uniform("skinPattern");
         models.initialize(Renderer2D::executableDirectory()/L"Recursos_Galaga3D"/L"modelos");
         particles.initialize();hud.initialize();
-    }catch(...){if(v)glDeleteShader(v);if(f)glDeleteShader(f);release();throw;}
+    }catch(...){release();throw;}
 }
 void Renderer3D::releaseSmoothTarget() {
     if (smoothTarget) glDeleteFramebuffers(1, &smoothTarget);
@@ -134,7 +160,14 @@ void Renderer3D::finishSmoothFrame(int destination) {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, previousRead);
 }
 
-void Renderer3D::release(){releaseSmoothTarget();targetWidth=targetHeight=0;hud.release();particles.release();models.release();if(program)glDeleteProgram(program);program=0;}
+void Renderer3D::release(){
+    releaseSmoothTarget(); targetWidth=targetHeight=0;
+    hud.release(); particles.release(); models.release();
+    if (waveVao) glDeleteVertexArrays(1,&waveVao);
+    if (waveProgram) glDeleteProgram(waveProgram);
+    if (program) glDeleteProgram(program);
+    waveVao=waveProgram=program=0;
+}
 void Renderer3D::begin3D(){
     glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
     glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);
@@ -181,10 +214,42 @@ Vec2 Renderer3D::projectToHud(const Game3D& game, FlightVector point) {
     return camera3d::projectToHud(camera3d::scene(game),point);
 }
 
+void Renderer3D::drawWave(const Game3D& g) {
+    if (!g.orbitalFight() || g.bossWave.phase == BossWavePhase::Rest) return;
+    const auto& wave=g.bossWave;
+    const auto& boss=g.enemies.front();
+    const bool warning=wave.phase==BossWavePhase::Warning;
+    const bool belt=wave.pattern==BossWavePattern::EquatorialBelt;
+    const float charge=std::clamp(wave.age/BossWave::WarningTime,0.f,1.f);
+    const float radius=warning ? BossWave::StartRadius + .5f*(1.f-charge) : wave.radius;
+    const float strength=warning ? .32f+.68f*charge :
+        std::clamp((BossWave::EndRadius-radius)/1.2f,0.f,1.f);
+    constexpr int slices=160, bands=32;
+    glUseProgram(waveProgram);
+    const glm::mat4 vp=projection*view;
+    glUniformMatrix4fv(waveViewProjection,1,GL_FALSE,glm::value_ptr(vp));
+    glUniform3f(waveCenter,boss.pos.x,boss.pos.y,boss.z);
+    glUniform3fv(waveEye,1,glm::value_ptr(eye));
+    glUniform4f(waveParams,radius,g.time,strength,belt ? 0.f : 1.f);
+    glUniform2i(waveGrid,slices,bands);
+    glBindVertexArray(waveVao);
+    glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE);
+    glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+    auto patch=[&](float low,float high) {
+        glUniform2f(waveLimits,low,high);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,2*(slices+1),bands);
+        ++draws;
+    };
+    const float edge=wave.edgeLatitude();
+    if (belt) patch(-edge,edge);
+    else { patch(-BossOrbit::MaxElevation,-edge); patch(edge,BossOrbit::MaxElevation); }
+    glDisable(GL_BLEND); glDepthMask(GL_TRUE); glEnable(GL_CULL_FACE);
+    glBindVertexArray(0); glUseProgram(0);
+}
 void Renderer3D::draw(const Game3D& g,int width,int height){
     if(width<=0||height<=0||!program)return;
     const int destination = beginSmoothFrame(width, height);
-    const bool cockpit=g.stage==Stage::Evasion;
+    const bool cockpit=g.cockpitView();
     const bool presentation = isBaseScreen(g.phase);
     const glm::vec3 accent=sectorColor(g);
     const auto frame = camera3d::scene(g);
@@ -300,10 +365,22 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
             // A modest fill keeps approaching hazards readable against space.
             instance(models.asteroid,model,glm::vec4(1),.12f);
         }
-        if(cockpit)instance(models.cockpit,transform({g.player.x,g.player.y,g.playerZ}));
+        if(cockpit) {
+            const float thrust=g.phase==Phase::Playing && g.respawn==0 ? g.lateralThrust : 0.f;
+            glUniform1f(cockpitThrustLocation,thrust);
+            instance(models.cockpit,transform({g.player.x,g.player.y,g.playerZ})*shipOrientation);
+            glUniform1f(cockpitThrustLocation,0.f);
+        }
         else if(g.respawn==0&&(g.rogueMode?g.health>0:g.lives>0)){
             auto model=transform({g.player.x,g.player.y,g.playerZ}) * shipOrientation;
-            if (!g.usesOrbit()) {
+            if (g.usesOrbit()) {
+                // La vibración pertenece al casco dibujado. Cámara, cañón y colisiones usan la pose de vuelo.
+                const float thrust = std::max(std::abs(g.lateralThrust),std::hypot(g.flightVelocity.y,g.flightVelocity.z)/6.f);
+                const float turn = std::hypot(g.orbitVelocity.x,g.orbitVelocity.y) / Game3D::OrbitTurnSpeed;
+                const float amplitude = std::clamp(std::max(thrust,turn),0.f,1.f);
+                model=glm::translate(model,glm::vec3(0,0,.009f*amplitude*std::sin(g.time*31.f)));
+                model=glm::rotate(model,.004f*amplitude*std::sin(g.time*43.f),glm::vec3(0,1,0));
+            } else {
                 const float vx=(g.player.x-g.previousPlayer.x)/Game3D::Step;
                 const float vz=(g.playerZ-g.previousPlayerZ)/Game3D::Step;
                 model=glm::rotate(model,std::clamp(-vx*.045f,-.27f,.27f),glm::vec3(0,1,0));
@@ -314,10 +391,11 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
         }
     }
     glBindVertexArray(0);
+    if(!presentation && !wireframeMode)drawWave(g);
     if(!wireframeMode)particles.draw(g,view,projection,accent,paintFor(g.currentSkin()).accent);
     Vec2 sight{};
     const Enemy* aligned = nullptr;
-    if (g.pointerAim.active && g.phase == Phase::Playing && !cockpit) {
+    if (g.sightAim() && g.phase==Phase::Playing && g.stage!=Stage::Evasion) {
         FlightVector point{};
         aligned = g.pointerTarget(point);
         sight = camera3d::projectToHud(frame,point);
@@ -332,7 +410,7 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
         const auto clip = projection * view * glm::vec4(g.player.x+offset.x,g.player.y+offset.y,g.playerZ+offset.z,1);
         sight = {(1.f+clip.x/clip.w)*640.f,(1.f-clip.y/clip.w)*360.f};
     }
-    hud.overlay(g,width,height,sight,aligned!=nullptr);
+    hud.overlay(g,width,height,sight,aligned,frame);
     finishSmoothFrame(destination);
 }
 bool Renderer3D::orbitInFrame(const Game3D& game) const {
@@ -359,13 +437,15 @@ bool Renderer3D::verifyGpu(std::ostream& report) const{
           <<" triangles; static VBO/EBO, VAO attributes 0/1/2/3/4; model/view/projection uniforms active\n";
     report<<(particles.valid()?"PASS ":"FAIL ")<<"particle pool: "<<particles.lastCount()<<" / "<<ParticleRenderer::Capacity
           <<" points; one dynamic VBO pass; additive blending and depth-tested halos\n";
+    const bool waveReady = waveProgram && glIsVertexArray(waveVao) && waveViewProjection>=0 && waveCenter>=0 &&
+                           waveEye>=0 && waveParams>=0 && waveLimits>=0 && waveGrid>=0;
     const bool hudReady = hud.hasVertexArray();
     const auto meshArrays = models.uploadCount();
-    report << (ok && hudReady ? "PASS " : "FAIL ") << "game VAOs: "
-           << meshArrays + unsigned(particles.valid()) + unsigned(hudReady)
+    report << (ok && hudReady && waveReady ? "PASS " : "FAIL ") << "game VAOs: "
+           << meshArrays + unsigned(particles.valid()) + unsigned(hudReady) + unsigned(waveReady)
            << " (" << meshArrays << " static mesh, " << unsigned(particles.valid())
-           << " particle stream, " << unsigned(hudReady) << " shared background/HUD)\n";
-    return ok && hudReady;
+           << " particle stream, " << unsigned(waveReady) << " shock front, " << unsigned(hudReady) << " shared background/HUD)\n";
+    return ok && hudReady && waveReady;
 }
 bool Renderer3D::verifyLighting(std::ostream& report) {
     // The caller supplies a 64x64 RGBA8 framebuffer with a depth attachment.

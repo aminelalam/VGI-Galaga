@@ -55,3 +55,27 @@ void checkPointerAim() {
         glm::length(glm::normalize(target-muzzle)-glm::normalize(velocity)) < .001f,
         "Q missile uses the cursor and camera after orbit and strafe in the same tick");
 }
+
+void checkOffscreenContacts() {
+    Game3D game=fixture();
+    game.phase=Phase::Playing;
+    camera3d::Frame camera;
+    camera.projection=glm::perspective(glm::radians(55.f),16.f/9.f,.1f,250.f);
+    auto& e=game.enemies.front();
+    e.pos={0,0}; e.z=-10;
+    check(!offscreenContacts(game,camera)[0].priority,"visible enemies have no edge warning");
+    e.pos={12,0}; e.phase=EnemyPhase::Diving;
+    auto edge=offscreenContacts(game,camera)[0];
+    check(edge.attacking && !edge.behind && edge.point.x>1200,"a dive outside the right edge points right");
+    e.pos={-4,0}; e.z=3;
+    edge=offscreenContacts(game,camera)[0];
+    check(edge.behind && edge.point.x<50,"rear contacts preserve their left-right direction");
+    e.pos={0,0};
+    edge=offscreenContacts(game,camera)[0];
+    check(edge.behind && edge.point.y>600 && std::isfinite(edge.point.x),"directly behind has a finite rear cue");
+    game.enemies.push_back(game.enemies.front());
+    check(!offscreenContacts(game,camera)[1].priority,"nearby offscreen ships share a marker");
+    game.enemies.front().alive=false;
+    game.enemies.back().phase=EnemyPhase::Entering;
+    check(!offscreenContacts(game,camera)[0].priority,"inactive and spawning ships do not raise a false warning");
+}

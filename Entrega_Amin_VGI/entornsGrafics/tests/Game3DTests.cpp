@@ -1,5 +1,5 @@
 #include "../EntornVGI/VerificationPilot.h"
-#include "../EntornVGI/GameCamera3D.h"
+#include "../EntornVGI/OffscreenContacts.h"
 #include "EnemyFlightChecks.h"
 #include "EnemyAimChecks.h"
 #include <algorithm>
@@ -438,6 +438,7 @@ void checkRoguelike() {
 int main() {
     try {
         checkPointerAim();
+        checkOffscreenContacts();
         checkEnemyAim(check);
         runEnemyFlightChecks(check);
         checkMeteorWalls();
@@ -449,13 +450,13 @@ int main() {
         game.reset();
         check(game.wave == 1 && game.stage == Stage::Combat && game.remaining() == 16 && game.lives == 3, "fresh campaign starts with sixteen enemies and three lives");
         ticks(game, 30, {false, true, false});
-        check(std::abs(game.player.x - 3.f) < .001f, "lateral speed is six units per second");
+        check(std::abs(game.player.x - 2.25f) < .001f && game.flightVelocity.x==6.f, "lateral thrust ramps to six units per second");
         game.reset();
         ticks(game, 30, {false, false, false, true});
         check(std::abs(game.playerZ - 3.f) < .001f && game.player.y == -4, "vertical control changes world Z");
         game.reset();
         ticks(game, 30, {false, true, false, true});
-        check(std::abs(std::sqrt(game.player.x * game.player.x + game.playerZ * game.playerZ) - 3.f) < .001f, "diagonal movement is normalized");
+        check(std::abs(std::hypot(game.flightVelocity.x,game.playerZ/.5f) - 6.f) < .001f, "diagonal commanded speed is normalized");
         ticks(game, 120, {false, true, false, true});
         check(game.player.x == Game3D::PlayerLimitX && game.playerZ == Game3D::PlayerMaxZ, "upper right movement limits");
         ticks(game, 240, {true, false, false, false, true});

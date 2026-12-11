@@ -12,7 +12,7 @@ public:
     void initialize();
     void release();
     void background(const Game3D&,int width,int height,const camera3d::Frame* orbitCamera=nullptr);
-    void overlay(const Game3D&,int width,int height,Vec2 sight,bool aligned);
+    void overlay(const Game3D&,int width,int height,Vec2 sight,const Enemy* aligned,const camera3d::Frame&);
     bool hasVertexArray() const;
     unsigned int drawCount() const { return frameBatches; }
     static std::filesystem::path executableDirectory();
@@ -46,7 +46,9 @@ private:
     void glow(float x,float y,float radius,Color);
     void circle(float x,float y,float radius,Color,float thickness=1);
     void panel(float x,float y,float w,float h,Color accent,bool selected=false);
-    void bossWavePanel(const Game3D&);
+    void bossWaveBar(const Game3D&);
+    void cockpitRadar(const Game3D&,const Enemy* aligned);
+    void edgeWarnings(const Game3D&,const camera3d::Frame&);
     void moduleIcon(ModuleType type, float x, float y, Color color);
     void equipmentSlots(const Game3D&, float y, bool expanded);
     static Color skinColor(int);

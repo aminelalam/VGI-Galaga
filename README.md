@@ -16,13 +16,21 @@ Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acomp
 
 El cuadrado tiene cinco filas de cinco naves en Normal. El prisma y la pirámide ocupan tres alturas: puedes pasar por encima, invertir la nave y atacar desde abajo. Un enemigo situado delante de otro intercepta el disparo. Para abrir una columna, apunta a su primera nave y deja la mira ahí mientras disparas. [Prisma](Capturas_final/60-prisma.png) · [Pirámide](Capturas_final/61-piramide.png) · [Mira sobre un blindado de la retaguardia](Capturas_final/59-mira-raton.png)
 
-Espera al aviso para ver cómo una fila sale por el borde de su capa. Las naves comparten la curva del picado y giran hacia el punto donde estabas cuando se encendió el aviso. Solo pueden disparar si te encaran y tienen libre la trayectoria. En el sector 3 empieza el corredor de meteoritos. Anticipa el frenado al entrar en cada hueco: si vas hacia la derecha y sueltas **D**, la nave sigue un poco más. Un toque de **A** acorta ese recorrido. [Salida por el flanco](Capturas_final/48-flanco-derecho.png)
+Pulsa **C** durante el combate para alternar la vista exterior y la cabina. El radar rodea con un círculo amarillo al enemigo bajo la mira. El círculo desaparece al apuntar al vacío. Los contactos de delante aparecen arriba y los de detrás, abajo. Los trazos indican su altura. Bajo el radar, la marca de deriva señala hacia dónde te desplazas. [Ver la cabina](Capturas_final/65-cabina-radar.png)
+
+Al acelerar hacia la derecha con **D**, se ilumina el panel izquierdo de la cabina. Al soltar la tecla, la luz se apaga y la nave sigue deslizándose. Pulsa **A** para frenar y verás encenderse el panel derecho aunque aún te muevas a la derecha. [Ver la frenada](Capturas_final/67-cabina-frenada.png)
+
+La cámara exterior de combate abarca 55° verticales. En el borde, una flecha naranja señala a un atacante fuera de vista y un doble ángulo indica que está detrás de la cámara. Las marcas claras señalan otros contactos. La pausa reúne los controles de vuelo.
+
+Espera al aviso para ver cómo una fila sale por el borde de su capa. Las naves comparten la curva del picado y giran hacia el punto donde estabas cuando se encendió el aviso. Solo pueden disparar si te encaran y tienen libre la trayectoria. En el sector 3 empieza el corredor de meteoritos. Con **D** aceleras hacia la derecha. Al soltar, sigues a la misma velocidad hasta el límite del corredor. Mantén **A** para frenar y suéltala al pararte. Si la mantienes más tiempo, saldrás hacia la izquierda. En el radar de cabina, el rombo indica el siguiente paso. [Salida por el flanco](Capturas_final/48-flanco-derecho.png)
 
 En el sector 4, **WASD** mueve tu nave por la órbita del jefe con aceleración y frenado. Con las **flechas** o **Mayús + WASD** puedes dar vueltas completas. Prueba a mantener **↑** hasta volar boca abajo y sigue en el mismo sentido hasta recuperar la orientación inicial. También puedes hacerlo alrededor de una formación. En ambos combates, **R** te acerca y **F** te aleja. [Vuelo invertido](Capturas_final/58-vuelo-invertido.png)
 
-El **pulso ecuatorial** naranja se esquiva subiendo o bajando. La **descarga polar** violeta deja paso cerca del ecuador. En el visor de la derecha, la barra superior indica si tu altura es segura. En la inferior, la marca de color avanza hasta la raya blanca de tu nave. Cuando se juntan, el frente está a tu distancia. Entre ondas, el jefe lanza una salva que puedes esquivar girando a un lado. [Impacto en el ecuador](Capturas_final/52-onda-contacto.png) · [Esquiva a la misma distancia](Capturas_final/53-onda-paso-seguro.png)
+El giro con flechas o **Mayús + WASD** gana velocidad durante 0,25 s. Al soltar el mando a velocidad máxima, la nave tarda unos 0,17 s en dejar de girar. Pulsa en sentido contrario para frenar antes. En vuelo orbital, el casco vibra ligeramente al empujar y los chorros laterales se apagan durante la deriva. La mira y la cámara siguen la órbita del piloto.
 
-Para la parte de OpenGL, la guía incluye el reparto de los **17 VAO**, el cálculo de la luz puntual de la onda y las mediciones de la portada, el batallón y el jefe en la Radeon 840M del portátil. [Guía del equipo](GUIA_EQUIPO.md) · [Informe de la prueba gráfica](Capturas_final/render-report.txt)
+El **pulso ecuatorial** naranja se esquiva subiendo o bajando. La **descarga polar** violeta deja paso cerca del ecuador. La barra de arriba a la derecha representa la latitud, de un polo al otro. La raya blanca marca tu posición. El rojo rayado señala dónde pasará la onda y el verde indica por dónde se puede esquivar. El frente luminoso muestra cuándo llega. Entre ondas, el jefe lanza una salva que puedes esquivar girando a un lado. [Impacto en el ecuador](Capturas_final/52-onda-contacto.png) · [Esquiva a la misma distancia](Capturas_final/53-onda-paso-seguro.png)
+
+Para la parte de OpenGL, la guía incluye el reparto de los **18 VAO**, el cálculo de la luz puntual de la onda y las mediciones de la portada, el batallón y el jefe en la Radeon 840M del portátil. [Guía del equipo](GUIA_EQUIPO.md) · [Informe de la prueba gráfica](Capturas_final/render-report.txt)
 
 ## Mostrar la dificultad en clase
 
@@ -79,7 +87,7 @@ Empiezas con 100 puntos de vida y una regeneración base de 2 puntos por segundo
 | Sorteo | Girar | Clic, Intro o Espacio |
 | Sorteo | Ir al hangar tras el giro | Clic o H |
 | Hangar y sorteo | Volver | Clic o Esc, una vez parado el sorteo |
-| Formación | Desplazar la nave con inercia | WASD. La tecla contraria acorta el frenado |
+| Formación | Desplazar la nave con inercia | WASD. En lateral, pulsa la tecla contraria para frenar |
 | Jefe | Recorrer la órbita con inercia | WASD |
 | Formación y jefe | Girar 360° en horizontal o en vertical | Flechas o Mayús + WASD |
 | Formación y jefe | Acercarse / alejarse | R / F |

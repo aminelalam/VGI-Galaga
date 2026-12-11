@@ -1,6 +1,6 @@
 ﻿#include "pch.h"
 #include "Renderer2D.h"
-#include "GameCamera3D.h"
+#include "OffscreenContacts.h"
 #include <glm/gtc/type_ptr.hpp>
 #include "DemoMenuLayout.h"
 #include <gl/SOIL2.h>
@@ -9,6 +9,7 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 namespace galaga {
@@ -337,18 +338,25 @@ void Renderer2D::moduleIcon(ModuleType type, float x, float y, Color color) {
 void Renderer2D::equipmentSlots(const Game3D& g, float y, bool expanded) {
     const Color ink{.91f, .95f, 1}, muted{.53f, .65f, .75f};
     const float start = expanded ? 147.f : 462.f;
-    const float width = expanded ? 310.f : 250.f;
+    const float width = expanded ? 310.f : 178.f;
     const float gap = expanded ? 28.f : 12.f;
     for (int i = 0; i < int(g.equipment.size()); ++i) {
         const auto& slot = g.equipment[i];
         const bool occupied = slot.type != ModuleType::None;
         const Color accent = moduleColor(slot.type);
         const float x = start + i * (width + gap);
-        panel(x, y, width, expanded ? 76.f : 62.f, accent);
-        if (occupied) quad(x, y, 3, expanded ? 76.f : 62.f, accent);
+        if (!expanded) {
+            line(x,y+3,x,y+18,2,occupied ? accent : muted);
+            text(std::to_string(i+1),x+8,y+5,9,muted);
+            text(occupied ? Game3D::moduleName(slot.type) : "LIBRE",x+26,y+4,10,occupied ? ink : muted);
+            if (occupied) text("+"+std::to_string(slot.tier),x+width-24,y+4,10,accent);
+            continue;
+        }
+        panel(x,y,width,76,accent);
+        if (occupied) quad(x, y, 3,76.f, accent);
         text("RANURA " + std::to_string(i + 1), x + 15, y + 11, 10, muted);
         text(occupied ? Game3D::moduleName(slot.type) : "LIBRE",
-             x + 15, y + (expanded ? 39.f : 34.f), expanded ? 16 : 13, occupied ? ink : muted);
+             x + 15, y + 39, 16, occupied ? ink : muted);
         if (occupied) {
             text("NV " + std::to_string(slot.tier), x + width - 72, y + 11, 10, accent);
             for (int level = 0; level < Game3D::MaxModuleTier; ++level) {
@@ -408,76 +416,106 @@ void Renderer2D::background(const Game3D& g,int width,int height,const camera3d:
     }
     finish();
 }
-void Renderer2D::bossWavePanel(const Game3D& g) {
-    const auto& wave = g.bossWave;
-    if (wave.phase == BossWavePhase::Rest) return;
-    const bool belt = wave.pattern == BossWavePattern::EquatorialBelt;
-    const bool charging = wave.phase == BossWavePhase::Warning;
-    const Color danger = belt ? Color{1.f,.59f,.24f} : Color{.82f,.64f,1.f};
-    const Color safe{.33f,.89f,.95f}, ink{.95f,.97f,1.f}, muted{.52f,.66f,.77f};
-    const bool exposed = wave.dangerous(g.orbit.elevation, g.orbit.radius, Game3D::PlayerRadius);
-    const Color zone = exposed ? danger : safe;
-    constexpr float x = 972.f, width = 260.f, right = x + width;
-    panel(954, 106, 296, 153, danger);
-    line(954, 106, 981, 106, 2, danger);
-    line(954, 106, 954, 124, 2, danger);
-    line(1250, 259, 1223, 259, 2, danger);
-    line(1250, 259, 1250, 241, 2, danger);
-
-    // El ancho del casco también cuenta al rozar el borde. Los bloques y el
-    // estado del indicador representan la misma zona que usa la simulación.
-    const auto latitudeX = [&](float latitude) {
-        return x + width * (.5f + latitude / (2.f * BossOrbit::MaxElevation));
+void Renderer2D::bossWaveBar(const Game3D& g) {
+    const auto& wave=g.bossWave;
+    if (wave.phase==BossWavePhase::Rest) return;
+    constexpr float x=1000.f, y=62.f, width=248.f, height=8.f;
+    const auto position=[&](float latitude) {
+        return x + width * (.5f + .5f*latitude/BossOrbit::MaxElevation);
     };
-    const float hullAngle = std::asin(Game3D::PlayerRadius / g.orbit.radius);
-    const float limit = wave.edgeLatitude() + (belt ? hullAngle : -hullAngle);
-    const float inner = latitudeX(limit) - latitudeX(-limit);
-    quad(x, 173, width, 8, belt ? safe : danger);
-    quad(latitudeX(-limit), 173, inner, 8, belt ? danger : safe);
-    for (int i = 0; i <= 10; ++i)
-        quad(x + i * width / 10.f, 173, 1, 8, {.015f,.035f,.055f,.66f});
-    const float pilot = latitudeX(g.orbit.elevation);
-    line(pilot, 166, pilot, 185, 2, ink);
-    line(pilot - 4, 166, pilot + 4, 166, 2, ink);
-
-    // La banda angular puede ser peligrosa mientras el frente aún está lejos.
-    // Este segundo visor compara radios y reserva la marca blanca para la nave.
-    const auto rangeX = [&](float radius) {
-        return x + width * std::clamp((radius - BossWave::StartRadius) /
-                                     (BossWave::EndRadius - BossWave::StartRadius), 0.f, 1.f);
+    const bool belt=wave.pattern==BossWavePattern::EquatorialBelt;
+    const float hull=std::asin(std::clamp(Game3D::PlayerRadius/g.orbit.radius,0.f,1.f));
+    const float limit=wave.edgeLatitude()+(belt ? hull : -hull);
+    const Color safe{.19f,.68f,.44f}, danger{.92f,.27f,.26f};
+    quad(x-2,y-2,width+4,height+4,{.015f,.025f,.045f,.9f});
+    quad(x,y,width,height,safe);
+    auto redZone=[&](float left,float right) {
+        quad(left,y,right-left,height,danger);
+        for(float mark=left+2;mark+4<right;mark+=10)
+            line(mark,y+height-1,mark+4,y+1,1,{.38f,.06f,.08f,.75f});
     };
-    const float front = rangeX(wave.radius);
-    const float ship = rangeX(g.orbit.radius);
-    const float radialGap = g.orbit.radius - wave.radius;
-    const float overlap = BossWave::HalfWidth + Game3D::PlayerRadius;
-    const bool crossing = !charging && std::abs(radialGap) <= overlap;
-    const Color indicator = crossing ? zone : danger;
-    quad(x, 226, width, 2, {.16f,.25f,.35f});
-    for (int i = 0; i <= 12; ++i)
-        quad(x + width * i / 12.f, 224, 1, 6, muted);
-    if (!charging) {
-        quad(x, 226, front - x, 2, {danger.r,danger.g,danger.b,.4f});
-        quad(front - 3, 223, 6, 8, indicator);
-    }
-    line(ship, 219, ship, 233, 1.5f, ink);
-    line(ship - 3, 219, ship + 3, 219, 1.5f, ink);
-
-    const std::string state = exposed ? "EN LA FRANJA" : "ZONA SEGURA";
-    const std::string range = charging ? "CARGANDO" : crossing ? "A TU RADIO" :
-        radialGap > 0 ? "SE ACERCA" : u8"YA PASÓ";
-    text(belt ? "PULSO ECUATORIAL" : "DESCARGA POLAR", x, 119, 15, danger);
-    const char* advice = exposed ? (belt ? "SUBE O BAJA" : "VUELVE AL ECUADOR") : u8"MANTÉN LA ALTURA";
-    text(advice, x, 145, 10, ink);
-    text(state, right - textWidth(state, 10), 145, 10, zone);
-    text("LATITUD", x, 188, 8, muted);
-    text("TU NAVE", right - textWidth("TU NAVE", 8), 188, 8, ink);
-    text("FRENTE DE ONDA", x, 204, 9, muted);
-    text(range, right - textWidth(hudGlyphs(range), 9), 204, 9, indicator);
-    text("JEFE", x, 238, 8, muted);
-    text("ALCANCE", right - textWidth("ALCANCE", 8), 238, 8, muted);
+    if (belt) redZone(position(-limit),position(limit));
+    else { redZone(x,position(-limit)); redZone(position(limit),x+width); }
+    const float pilot=position(g.orbit.elevation);
+    quad(pilot-2.5f,y-3,5,height+6,{.04f,.05f,.07f});
+    quad(pilot-1,y-3,2,height+6,{1,1,1});
 }
 
-void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,bool aligned){
+void Renderer2D::cockpitRadar(const Game3D& g,const Enemy* aligned) {
+    constexpr float cx=105.f, cy=579.f, r=52.f, range=36.f;
+    const Color grid{.23f,.58f,.64f,.65f}, ink{.77f,.97f,.99f};
+    glow(cx,cy,r*1.35f,{.006f,.03f,.055f,.95f});
+    circle(cx,cy,r,grid,1.3f); circle(cx,cy,r*.5f,{.24f,.44f,.53f,.52f});
+    line(cx-r,cy,cx+r,cy,1,grid); line(cx,cy-r,cx,cy+r,1,grid);
+    text("RADAR",cx,cy-r-17,9,ink,true);
+    const auto axes=g.shipAxes();
+    auto contact=[&](FlightVector world, bool gate, bool threat) {
+        const auto v=axes.toLocal(world.x-g.player.x,world.y-g.player.y,world.z-g.playerZ);
+        // Planta relativa al piloto: delante arriba. El tallo indica altura local.
+        const float scale=(r-9.f)/std::max(range,std::hypot(v.x,v.y));
+        const float x=cx+v.x*scale, y=cy-v.y*scale;
+        const float z=std::clamp(v.z*scale,-7.f,7.f);
+        const Color color=gate ? Color{.29f,1.f,.87f} : threat ? Color{1.f,.47f,.20f} : Color{.94f,.78f,.42f};
+        if (std::abs(z)>1.f) line(x,y,x,y-z,1,color);
+        if (gate) {
+            line(x-4,y-z,x,y-z-4,1.6f,color); line(x,y-z-4,x+4,y-z,1.6f,color);
+            line(x+4,y-z,x,y-z+4,1.6f,color); line(x,y-z+4,x-4,y-z,1.6f,color);
+        } else {
+            const float size=threat ? 4.f : 3.f;
+            quad(x-size*.5f,y-z-size*.5f,size,size,color);
+        }
+        return Vec2{x,y-z};
+    };
+    std::optional<Vec2> targetMark;
+    if (g.stage==Stage::Evasion) {
+        if (const auto* gate=g.nextMeteorOpening())
+            contact({gate->openingCenter.x,gate->pos.y,gate->openingCenter.y},true,false);
+    } else for (const auto& e:g.enemies) {
+        if (!e.alive || e.timer<0.f) continue;
+        const auto blip=contact({e.pos.x,e.pos.y,e.z},false,
+            e.type==2 || e.phase==EnemyPhase::Diving || e.phase==EnemyPhase::Warning);
+        if (&e==aligned) targetMark=blip;
+    }
+    line(cx-4,cy+3,cx,cy-4,1.7f,ink); line(cx,cy-4,cx+4,cy+3,1.7f,ink);
+    if (targetMark) {
+        // Pintar al final evita que otro contacto del bloque tape el blanco de la mira.
+        const Color lockColor{1.f,.82f,.30f};
+        circle(targetMark->x,targetMark->y,6.f,{.035f,.055f,.075f},3.8f);
+        circle(targetMark->x,targetMark->y,6.f,lockColor,1.7f);
+        quad(targetMark->x-1.6f,targetMark->y-1.6f,3.2f,3.2f,{1.f,.99f,.84f});
+    }
+    constexpr float barY=650.f;
+    text("DERIVA",cx,634,8,ink,true);
+    line(cx-39,barY,cx+39,barY,1,grid);
+    line(cx,barY-2,cx,barY+2,1,grid);
+    const float top=std::min(9.5f,6.f*(1.f+.08f*g.modulePower(ModuleType::Engine)));
+    const float mark=cx+39.f*std::clamp(g.flightVelocity.x/top,-1.f,1.f);
+    quad(mark-1.5f,barY-3,3,6,ink);
+    if (std::abs(g.lateralThrust)>.01f) {
+        const float port=cx+(g.lateralThrust>0.f ? -46.f : 46.f);
+        quad(port-2,barY-3,4,6,{.23f,.85f,1.f});
+    }
+}
+
+void Renderer2D::edgeWarnings(const Game3D& game,const camera3d::Frame& frame) {
+    for (const auto& contact : offscreenContacts(game,frame)) {
+        if (!contact.priority) break;
+        const glm::vec2 dir=contact.direction, side(-dir.y,dir.x);
+        const Color ink=contact.attacking ? Color{1.f,.56f,.20f} : Color{.68f,.83f,.93f};
+        auto chevron=[&](glm::vec2 tip, float thickness,Color color) {
+            const glm::vec2 base=tip-10.f*dir, a=base+6.f*side, b=base-6.f*side;
+            line(a.x,a.y,tip.x,tip.y,thickness,color);
+            line(tip.x,tip.y,b.x,b.y,thickness,color);
+        };
+        auto mark=[&](glm::vec2 tip) {
+            chevron(tip,5.f,{.035f,.04f,.07f,.93f});
+            chevron(tip,2.4f,ink);
+        };
+        mark(contact.point);
+        if (contact.behind) mark(contact.point-dir*7.f);
+    }
+}
+void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,const Enemy* aligned,const camera3d::Frame& frame){
     begin(width,height);
     const Color whiteC{.91f,.95f,1},yellow{1,.78f,.28f},red{1,.3f,.35f},cyan{.25f,.87f,1},green{.35f,1,.69f},muted{.48f,.61f,.72f};
     const char* ships[]={"FLECHA","DELTA","DOBLE MOTOR"};
@@ -573,7 +611,7 @@ void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,bool al
         button(ui::launch, "[ENTER]  DESPEGAR CON " + std::string(ships[g.selectedShip]), cyan, 16, true);
         button(ui::hangar, "[H]  HANGAR", whiteC, 12);
         button(ui::slots, "[T]  SORTEO DE PINTURAS", yellow, 12);
-        text(u8"WASD MOVER   FLECHAS O MAYÚS+WASD GIRAR   RATÓN APUNTAR   CLIC IZQ. DISPARAR   P PAUSA", 640, 677, 11, muted, true);
+        text(u8"A/D IMPULSO Y FRENO   FLECHAS GIRAR   RATÓN APUNTAR   CLIC DISPARAR   C CABINA   P PAUSA", 640, 677, 11, muted, true);
     }else if(g.phase==Phase::Hangar){
         text("HANGAR",105,85,40,whiteC);
         text("ELIGE UNA PINTURA PARA CADA NAVE",107,145,11,muted);
@@ -660,99 +698,97 @@ void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,bool al
         text(offerCount ? "ESPACIO  /  SEGUIR SIN MEJORAR" : "ENTER O ESPACIO  /  CONTINUAR",
              button.x + button.w / 2, button.y + 15, 14, whiteC, true);
     }else{
-        // The central playfield stays free; telemetry remains at the edges.
-        gradient(0,0,1280,83,{.007f,.015f,.03f,.97f},{.007f,.015f,.03f,.76f});
-        quad(28,80,1224,1,{.2f,.51f,.65f,.35f});
-        text("PUNTOS",30,18,10,muted);text(std::to_string(g.score),30,40,24,whiteC);
-        if(g.multiplier>1)text("X"+std::to_string(g.multiplier),210,47,13,yellow);
-        const std::string stage=g.stage==Stage::Combat?u8"FORMACIÓN HOSTIL":g.stage==Stage::Evasion?"CORREDOR DE ASTEROIDES":"ACORAZADO";
-        text(g.rogueMode?"SECTOR "+std::to_string(g.level):"OLEADA "+std::to_string(g.wave),640,17,18,whiteC,true);
-        text(stage,640,49,10,cyan,true);
-        if (g.rogueMode) {
-            text(modeName,334,20,14,modeColor);
-            text("AMENAZA  " + std::to_string(g.threatCycle()),334,49,11,whiteC);
-        }
+        gradient(0,0,1280,48,{.007f,.015f,.03f,.92f},{.007f,.015f,.03f,.48f});
+        quad(24,47,1232,1,{.2f,.51f,.65f,.3f});
+        text("PUNTOS  "+std::to_string(g.score),26,18,12,whiteC);
+        if (g.multiplier>1) text("X"+std::to_string(g.multiplier),182,19,10,yellow);
+        if (g.rogueMode) text(std::string(modeName)+"  /  AMENAZA "+std::to_string(g.threatCycle()),278,19,10,modeColor);
+        const std::string stage=g.stage==Stage::Combat ? u8"FORMACIÓN" : g.stage==Stage::Evasion ? "CORREDOR" : "ACORAZADO";
+        const std::string level=g.rogueMode ? "SECTOR "+std::to_string(g.level) : "OLEADA "+std::to_string(g.wave);
+        text(level+"   /   "+stage,640,16,14,whiteC,true);
         const char* weapons[]={"SIMPLE","DOBLE","TRIPLE","MISIL"};
-        text(u8"CRÉDITOS  "+std::to_string(g.profile.credits),1000,19,11,yellow);
-        text(g.stage==Stage::Evasion?"ESQUIVA / CABINA":"ARMA  "+std::string(weapons[std::clamp(int(g.weapon),0,3)]),1000,48,11,whiteC);
-        if(g.stage==Stage::Boss){quad(420,92,440,6,{.19f,.065f,.10f});quad(420,92,440.f*std::max(0,g.bossHealth)/std::max(1,g.bossMaxHealth),6,red);}
-        if(g.stage==Stage::Evasion) {
-            text("RESISTE  "+std::to_string(std::max(0,int(std::ceil(g.stageDuration-g.stageTime))))+" S",640,109,13,yellow,true);
-            if (const auto* gate=g.nextMeteorOpening()) {
-                std::ostringstream width;
-                width<<"ANCHO DEL PASO  "<<std::fixed<<std::setprecision(2)<<gate->openingRadius*2.f;
-                text(width.str(),640,132,10,cyan,true);
-            }
+        text(u8"CRÉDITOS  "+std::to_string(g.profile.credits),963,19,10,yellow);
+        text(g.stage==Stage::Evasion ? "CABINA" : "ARMA  "+std::string(weapons[std::clamp(int(g.weapon),0,3)]),1130,19,10,whiteC);
+        if (g.stage==Stage::Boss) {
+            quad(513,53,254,4,{.22f,.10f,.13f});
+            quad(513,53,254.f*std::max(0,g.bossHealth)/std::max(1,g.bossMaxHealth),4,red);
         }
-        else if(g.stage==Stage::Combat) {
-            text("HOSTILES  "+std::to_string(g.remaining()),640,107,10,muted,true);
-            if (g.rogueMode) {
-                const std::string side = std::to_string(g.formationSide);
-                const std::string detail = g.formationShape == FormationShape::Square ?
-                    side + u8"×" + side : "BASE " + side + u8"×" + side;
-                text(std::string(g.formationName()) + "  " + detail,640,127,10,cyan,true);
-            }
+        if (g.stage==Stage::Evasion) {
+            std::ostringstream progress;
+            progress<<"RESISTE  "<<std::max(0,int(std::ceil(g.stageDuration-g.stageTime)))<<" S";
+            if (const auto* gate=g.nextMeteorOpening())
+                progress<<"     PASO  "<<std::fixed<<std::setprecision(2)<<gate->openingRadius*2.f;
+            text(progress.str(),640,58,11,cyan,true);
+        } else if (g.stage==Stage::Combat) {
+            std::string contacts="HOSTILES  "+std::to_string(g.remaining());
+            if (g.rogueMode) contacts=std::string(g.formationName())+"    /    "+contacts;
+            text(contacts,640,57,10,muted,true);
         }
-        if(g.rogueMode){
-            const bool regen=g.health<g.maxHealth&&g.health>0&&g.regenDelay<=0&&g.phase==Phase::Playing;
+        gradient(0,669,1280,51,{.007f,.015f,.03f,.40f},{.007f,.015f,.03f,.88f});
+        if (g.rogueMode) {
+            const bool regen=g.health<g.maxHealth && g.health>0 && g.regenDelay<=0 && g.phase==Phase::Playing;
             const float ratio=std::clamp(g.health/std::max(1.f,g.maxHealth),0.f,1.f);
-            const Color hp=ratio<.3f?red:regen?green:cyan;
-            panel(28,623,404,77,hp,false);
-            text("VIDA",42,633,10,muted);text(std::to_string(int(std::ceil(g.health)))+" / "+std::to_string(int(g.maxHealth)),292,632,14,whiteC);
-            quad(42,658,376,12,{.065f,.12f,.18f});quad(42,658,376*ratio,12,hp);
-            for(int tick=1;tick<10;++tick)quad(42+37.6f*tick,658,1,12,{.006f,.018f,.025f,.5f});
-            std::string label="CASCO ESTABLE";
-            if(g.health<=0)label="CASCO DESTRUIDO";
-            else if(g.phase==Phase::Paused&&g.health<g.maxHealth)label=u8"REGENERACIÓN EN PAUSA";
-            else if(regen){std::ostringstream rate;rate<<std::fixed<<std::setprecision(1)<<g.regenRate;label="REGENERANDO  +"+rate.str()+" VIDA/S";}
-            else if(g.health<g.maxHealth)label=u8"REGENERACIÓN EN  "+std::to_string(int(std::ceil(g.regenDelay)))+" S";
-            text(label,42,681,8,regen?green:muted);
-            equipmentSlots(g,634,false);
-        }else{
-            text("VIDAS  "+std::to_string(g.lives),30,662,13,cyan);
-            text(u8"CAMPAÑA CLÁSICA",1020,662,10,muted);
+            const Color hp=ratio<.3f ? red : regen ? green : cyan;
+            text("VIDA  "+std::to_string(int(std::ceil(g.health)))+" / "+std::to_string(int(g.maxHealth)),26,682,11,whiteC);
+            quad(26,701,177,5,{.14f,.22f,.26f}); quad(26,701,177*ratio,5,hp);
+            if (g.health<g.maxHealth && g.health>0) {
+                const auto label=regen ? u8"REGENERANDO" : u8"REGEN  "+std::to_string(int(std::ceil(g.regenDelay)))+" S";
+                text(label,221,684,9,regen?green:muted);
+            }
+            equipmentSlots(g,681,false);
+        } else {
+            text("VIDAS  "+std::to_string(g.lives),26,682,12,cyan);
         }
-        if (g.phase==Phase::Playing && g.stage!=Stage::Evasion && (g.pointerAim.active || g.formationOrbit())) {
-            const Color mark = aligned ? yellow : cyan;
-            line(sight.x-9,sight.y,sight.x-4,sight.y,1.5f,mark);
-            line(sight.x+4,sight.y,sight.x+9,sight.y,1.5f,mark);
-            line(sight.x,sight.y-9,sight.x,sight.y-4,1.5f,mark);
-            line(sight.x,sight.y+4,sight.x,sight.y+9,1.5f,mark);
+        edgeWarnings(g,frame);
+        if (g.phase==Phase::Playing && g.cockpitView()) cockpitRadar(g,aligned);
+        if (g.phase==Phase::Playing && g.stage!=Stage::Evasion && (g.sightAim() || g.formationOrbit())) {
+            const Color mark=aligned ? yellow : cyan;
+            const float reach=g.cockpitView() ? 15.f : 9.f;
+            const auto crosshair=[&](float width,Color color) {
+                line(sight.x-reach,sight.y,sight.x-4,sight.y,width,color);
+                line(sight.x+4,sight.y,sight.x+reach,sight.y,width,color);
+                line(sight.x,sight.y-reach,sight.x,sight.y-4,width,color);
+                line(sight.x,sight.y+4,sight.x,sight.y+reach,width,color);
+            };
+            const Color outline{.025f,.045f,.055f,.92f};
+            if (g.cockpitView() && aligned) {
+                circle(sight.x,sight.y,10.f,outline,3.8f);
+                circle(sight.x,sight.y,10.f,mark,1.4f);
+            }
+            crosshair(4.f,outline);
+            crosshair(1.7f,mark);
         }
         if (g.orbitalFight()) {
-            text(u8"ÓRBITA   RADIO " + std::to_string(int(std::round(g.orbit.radius))),640,112,12,cyan,true);
+            text("RADIO "+std::to_string(int(std::round(g.orbit.radius))),782,52,9,muted);
             if (g.phase==Phase::Playing) {
-                bossWavePanel(g);
+                bossWaveBar(g);
                 if (g.bossWave.phase==BossWavePhase::Rest && g.enemies.front().phase==EnemyPhase::Warning)
-                    text("SALVA INMINENTE",640,144,13,yellow,true);
+                    text("SALVA INMINENTE",640,71,11,yellow,true);
             }
-            text(u8"WASD ORBITAR   FLECHAS O MAYÚS+WASD GIRAR   R/F DISTANCIA   RATÓN APUNTAR   CLIC IZQ. DISPARAR",30,601,10,whiteC);
-        } else if(g.formationOrbit()) {
-            text(u8"WASD MOVER   FLECHAS O MAYÚS+WASD GIRAR   R/F DISTANCIA   RATÓN APUNTAR   CLIC IZQ. DISPARAR",30,601,10,whiteC);
-        } else {
-            text(g.stage==Stage::Evasion ? "WASD / FLECHAS  ESQUIVAR   P PAUSA" :
-                "WASD VOLAR   ESPACIO DISPARAR   1-4 ARMAS   P PAUSA",30,601,8,muted);
         }
-        const std::string special=g.specialCooldown<=0?"Q  MISIL LISTO":"Q  RECARGA "+std::to_string(int(std::ceil(g.specialCooldown)))+" S";
-        text(g.stage==Stage::Evasion?"ARMAS EN ESPERA":special,1028,601,9,g.stage!=Stage::Evasion&&g.specialCooldown<=0?yellow:muted);
+        if (g.stage!=Stage::Evasion) {
+            const std::string special=g.specialCooldown<=0 ? "Q  MISIL" : "Q  "+std::to_string(int(std::ceil(g.specialCooldown)))+" S";
+            text(special,1130,685,10,g.specialCooldown<=0 ? yellow : muted);
+        }
         if (g.stageTime < 2.5f && g.phase == Phase::Playing && !g.orbitalFight()) {
             const char* approach = g.stage == Stage::Evasion ? "ATRAVIESA LAS MARCAS AZULES" :
                 g.stage == Stage::Boss ? u8"ACORAZADO EN APROXIMACIÓN" : u8"CONTACTOS EN APROXIMACIÓN";
             if (g.rogueMode && g.level > 1 && (g.level - 1) % 4 == 0) {
-                text("NUEVO CICLO   /   AMENAZA " + std::to_string(g.threatCycle()),640,147,16,yellow,true);
+                text("NUEVO CICLO   /   AMENAZA " + std::to_string(g.threatCycle()),640,86,13,yellow,true);
             } else {
-                text(approach,640,147,13,yellow,true);
+                text(approach,640,86,11,yellow,true);
             }
         }
         if(g.damageFlash>0&&g.phase==Phase::Playing){const Color damage{1,.17f,.24f,.75f*std::min(1.f,g.damageFlash/.35f)};
-            quad(0,83,1280,5,damage);quad(0,714,1280,6,damage);quad(0,88,5,626,damage);quad(1275,88,5,626,damage);}
+            quad(0,48,1280,4,damage);quad(0,714,1280,6,damage);quad(0,52,4,662,damage);quad(1276,52,4,662,damage);}
         if(g.phase==Phase::Paused||g.phase==Phase::Victory||g.phase==Phase::Defeat){
-            quad(0,83,1280,637,{.001f,.004f,.012f,.78f});panel(280,170,720,380,g.phase==Phase::Defeat?red:cyan,true);
+            quad(0,48,1280,672,{.001f,.004f,.012f,.78f});panel(280,170,720,380,g.phase==Phase::Defeat?red:cyan,true);
             text(g.phase==Phase::Paused?"EN PAUSA":g.phase==Phase::Victory?"SECTOR LIBERADO":u8"INCURSIÓN TERMINADA",640,208,28,g.phase==Phase::Defeat?red:whiteC,true);
             if(g.phase==Phase::Paused){
                 const char* controls = g.formationOrbit() ? u8"WASD MOVER   FLECHAS O MAYÚS+WASD GIRAR   R/F DISTANCIA" :
                     g.orbitalFight() ? u8"WASD ORBITAR   FLECHAS O MAYÚS+WASD GIRAR   R/F DISTANCIA" : "WASD / FLECHAS  VOLAR";
-                text(controls,640,274,14,whiteC,true);
+                text(controls,640,268,13,whiteC,true);
+                text(g.stage==Stage::Evasion ? u8"A/D IMPULSO LATERAL Y CONTRAFRENO" : u8"A/D IMPULSO Y CONTRAFRENO     C CABINA / VISTA EXTERIOR",640,293,10,cyan,true);
                 text(g.stage==Stage::Evasion?u8"BUSCA LOS HUECOS. LAS ARMAS ESTÁN EN ESPERA.":u8"RATÓN APUNTAR   CLIC IZQ. O ESPACIO DISPARAR   1-4 ARMAS   Q MISIL",640,314,11,muted,true);
                 button(ui::resume,"[P]  REANUDAR",cyan,17,true);
                 button(ui::pauseSettings,"[O]  AJUSTES",whiteC,17);

@@ -66,7 +66,7 @@ BOOL CEntornVGIView::PreTranslateMessage(MSG* message) {
     if (demoMode && (message->message == WM_KEYDOWN || message->message == WM_KEYUP)) {
         const UINT key = static_cast<UINT>(message->wParam);
         if (key == 'A' || key == 'D' || key == 'W' || key == 'S' || key == 'Q' || key == 'E' ||
-            key == 'H' || key == 'T' || key == 'M' || key == 'O' || key == VK_TAB || key == VK_F2 ||
+            key == 'C' || key == 'H' || key == 'T' || key == 'M' || key == 'O' || key == VK_TAB || key == VK_F2 ||
             key == VK_LEFT || key == VK_RIGHT || key == VK_UP || key == VK_DOWN || key == VK_SPACE ||
             key == 'P' || key == 'R' || key == 'F' || key == '1' || key == '2' || key == '3' || key == '4' ||
             key == VK_RETURN || key == VK_ESCAPE || key == VK_SHIFT || key == VK_LSHIFT || key == VK_RSHIFT) {
@@ -150,6 +150,10 @@ void CEntornVGIView::GameCommand(UINT key) {
         if (game.phase == Phase::Playing) ClearGameInput();
     } else if (phase == Phase::Playing) {
         if (key >= '1' && key <= '4') game.selectWeapon(int(key - '1'));
+        else if (key == 'C' && game.stage!=Stage::Evasion) {
+            game.combatCockpit=!game.combatCockpit;
+            RefreshPointerAim();
+        }
         else if (key == 'P' || key == VK_ESCAPE) { game.pause(); ClearGameInput(); }
     } else if (phase == Phase::Paused) {
         if (key == 'P') { game.pause(); ClearGameInput(); }
@@ -356,8 +360,7 @@ galaga::Input CEntornVGIView::ReadGameInput() {
         const bool right = gameKeys[VK_RIGHT] || (orbitWithWasd && gameKeys['D']);
         const bool up = gameKeys[VK_UP] || (orbitWithWasd && gameKeys['W']);
         const bool down = gameKeys[VK_DOWN] || (orbitWithWasd && gameKeys['S']);
-        input.orbitYaw = (int(right) - int(left)) * galaga::Game3D::OrbitTurnStep;
-        input.orbitPitch = (int(up) - int(down)) * galaga::Game3D::OrbitTurnStep;
+        input.orbitSteer = {float(right) - float(left), float(up) - float(down)};
     }
     return input;
 }

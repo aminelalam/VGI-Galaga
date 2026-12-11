@@ -48,10 +48,13 @@ Después de las tres primeras formaciones vuelven la flecha y la escalera. Aquí
 | --- | --- |
 | Ataque en formación | [Se ilumina la fila que mira al jugador](36-aviso-vanguardia.png), [entra en picado en columna](37-picados-en-fila.png) y [regresa en columna](50-regreso-batallon.png). |
 | Salidas por los lados | En la misma partida, primero sale la columna del [flanco derecho](48-flanco-derecho.png) y después la del [izquierdo](49-flanco-izquierdo.png). |
+| Vuelo de combate | [Chorro lateral al empujar hacia la derecha](64-propulsor-lateral.png) y [vista de cabina con radar y mira sobre un enemigo](65-cabina-radar.png). |
+| Propulsores desde la cabina | [Panel izquierdo al acelerar hacia la derecha](66-cabina-empuje.png) y [panel derecho al frenar esa misma deriva](67-cabina-frenada.png). |
+| Contactos fuera de campo | [El indicador señala la dirección de un atacante que sale del encuadre](63-aviso-fuera-de-campo.png). Un doble ángulo indica retaguardia. |
 | Corredor de meteoritos | [El primer hueco deja margen a ambos lados de la nave](38-paso-inicial.png). En una pared posterior, [el hueco cambia de posición y se estrecha](39-paso-estrecho.png). |
 | Órbita alrededor del jefe | Empieza frente al jefe y gira con el teclado hasta verlo de lado. [Vista frontal](41-jefe-frontal.png) · [Vista lateral](42-jefe-lateral.png) |
 | Ataques globales | [El cinturón ámbar](43-jefe-ataque-global.png) deja libres las latitudes altas. [La onda violeta de los polos](46-jefe-descarga-polar.png) deja paso cerca del ecuador. |
-| Visor a la distancia de la nave | [En el ecuador, el pulso resta 22 puntos de vida](52-onda-contacto.png). [Por encima de la franja, la nave conserva los 100](53-onda-paso-seguro.png). |
+| Barra de latitud de la onda | [En el ecuador, el pulso resta 22 puntos de vida](52-onda-contacto.png). [Por encima de la franja, la nave conserva los 100](53-onda-paso-seguro.png). |
 
 El piloto automático atraviesa el [tramo de asteroides del sector 3](21-level-3.png) y combate con los jefes de los [sectores 8](21-level-8.png) y [12](21-level-12.png). Otra partida empieza con la nave inmóvil para comprobar la [pantalla de derrota](34-natural-defeat.png). El HUD también se comprueba en [formato 4:3](31-final-combat-4x3.png).
 

@@ -145,52 +145,8 @@ private:
                 .13f+.11f*std::sin(clock*.8f+float(i)), .018f);
         }
     }
-    void buildBossWave(const Game3D& game) {
-        const auto& wave = game.bossWave;
-        if (!game.orbitalFight() || wave.phase == BossWavePhase::Rest) return;
-        const auto& boss = game.enemies.front();
-        const glm::vec3 center(boss.pos.x, boss.pos.y, boss.z);
-        const bool belt = wave.pattern == BossWavePattern::EquatorialBelt;
-        const bool charging = wave.phase == BossWavePhase::Warning;
-        const glm::vec3 color = belt ? glm::vec3(1.f,.43f,.13f) : glm::vec3(.66f,.37f,1.f);
-        const glm::vec3 bright = belt ? glm::vec3(1.f,.74f,.35f) : glm::vec3(.86f,.73f,1.f);
-        const float charge = std::clamp(wave.age / BossWave::WarningTime, 0.f, 1.f);
-        // Antes del disparo las líneas convergen en el radio de salida.
-        // Después el borde brillante sigue el frente físico de la onda.
-        const float radius = charging ? BossWave::StartRadius + 1.4f * (1.f - charge) : wave.radius;
-        const float edge = wave.edgeLatitude();
-        const float strength = charging ? .38f + .62f * charge : 1.f;
-        auto parallel = [&](float r, float latitude, int dots, glm::vec3 tint,
-                            float opacity, float size, float azimuthOffset) {
-            const float height = r * std::sin(latitude), width = r * std::cos(latitude);
-            for (int i=0; i<dots; ++i) {
-                const float angle = i * 6.2831853f / dots + azimuthOffset;
-                const float pulse = .78f + .22f * std::cos(8.f * angle - 2.3f * wave.age);
-                add(center + glm::vec3(width * std::cos(angle), width * std::sin(angle), height),
-                    tint, opacity * pulse * strength, size * r);
-            }
-        };
-        const float wake = std::max(BossWave::StartRadius, radius - (BossWave::HalfWidth + .09f * radius));
-        for (float side : {-1.f,1.f}) {
-            // Los puntos se solapan para dibujar un filamento continuo.
-            // La estela queda detrás del frente y se atenúa durante el aviso.
-            parallel(radius, side * edge, 112, bright, .82f, .23f, 0.f);
-            if (!charging && wake < radius)
-                parallel(wake, side * edge, 64, color, .28f, .22f, .04f);
-            if (belt) {
-                parallel(radius, side * edge * .55f, 36, color, .46f, .092f, .09f);
-            } else {
-                parallel(radius, side * (edge + .24f), 36, color, .52f, .14f, .045f);
-                parallel(radius, side * (edge + .49f), 28, color, .46f, .14f, 0.f);
-                parallel(radius, side * 1.31f, 16, color, .43f, .14f, .08f);
-            }
-        }
-        if (belt) parallel(radius, 0.f, 56, color, .55f, .16f, 0.f);
-    }
-
     void buildWorld(const Game3D& game, glm::vec3 accent, glm::vec3 engineColor) {
         const float clock = game.time;
-        buildBossWave(game);
         if (const auto* gate = game.nextMeteorOpening()) {
             // Cuatro marcas en el plano de la abertura. Escalan con la perspectiva
             // y las tapan las rocas que haya por delante, igual que el resto del mundo.
@@ -239,6 +195,21 @@ private:
                     const float angle = i * 6.2831853f / 48.f;
                     add(attached(radius * std::cos(angle), 0, radius * .69f * std::sin(angle)),
                         {.50f,.74f,1.f}, remaining * .95f, .23f);
+                }
+            }
+            if (!game.cockpitView() && std::abs(game.lateralThrust)>.01f) {
+                const float side=game.lateralThrust>0.f ? -1.f : 1.f;
+                const float power=std::abs(game.lateralThrust);
+                constexpr float ports[][2]={{.544f,.406f},{.474f,.393f},{.57f,.57f}};
+                // Dos toberas laterales expulsan el chorro en sentido opuesto al empuje.
+                for (int port=0;port<2;++port) for (int i=0;i<28;++i) {
+                    const float nozzle=port==0 ? -.31f : -.17f;
+                    const float wing=ports[std::clamp(game.selectedShip,0,2)][port];
+                    const float u=float(i)/27.f;
+                    const float flicker=std::sin(clock*43.f+i*.67f+nozzle);
+                    add(attached(side*(wing+u*(.24f+.95f*power)),nozzle+.046f*u*flicker,.025f),
+                        glm::mix(glm::vec3(.93f,.98f,1.f),glm::vec3(.23f,.65f,.98f),u),
+                        power*(1.f-u)*.94f,.42f+.08f*u);
                 }
             }
             const float separation = game.selectedShip==2?.42f:game.selectedShip==1?.26f:.28f;

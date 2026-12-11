@@ -35,10 +35,10 @@ void checkBlockOrbit() {
             auto gap = inSight(interior);
             if (std::hypot(gap.x,gap.z)<.10f && std::hypot(game.flightVelocity.x,game.flightVelocity.z)<.05f) break;
             const auto stoppingDistance = [](float speed) { return speed * std::abs(speed) / (2.f * 36.f); };
-            gap.x -= stoppingDistance(game.flightVelocity.x);
+            const float lateral=galaga::verification::lateralControl(game,gap.x);
             gap.z -= stoppingDistance(game.flightVelocity.z);
             Input strafe;
-            strafe.left = gap.x<-.06f; strafe.right = gap.x>.06f;
+            strafe.left = lateral<0; strafe.right = lateral>0;
             strafe.up = gap.z>.06f; strafe.down = gap.z<-.06f;
             game.update(strafe);
         }
@@ -191,14 +191,65 @@ void checkFlightDynamics() {
         left.left = true;
         game.update({},1.f/rate);
         reversed.update(left,1.f/rate);
-        coasts &= game.formationOffset.x > start && game.flightVelocity.x > 0 && game.flightVelocity.x < 6.f;
+        coasts &= game.formationOffset.x > start && game.flightVelocity.x == 6.f && game.lateralThrust==0.f;
         brakes &= reversed.flightVelocity.x > 0 && reversed.flightVelocity.x < game.flightVelocity.x;
+        auto stopped=reversed;
+        while (stopped.flightVelocity.x>0.f) stopped.update(left,1.f/rate);
+        const float stopPosition=stopped.formationOffset.x;
+        stopped.update({},1.f/rate);
+        brakes &= stopped.flightVelocity.x==0.f && stopped.formationOffset.x==stopPosition;
         for (int i=1;i<rate/2;++i) {
             game.update({},1.f/rate);
             reversed.update(left,1.f/rate);
         }
-        stable &= std::abs(game.formationOffset.x-2.75f)<.001f && game.flightVelocity.x==0 &&
-                  reversed.flightVelocity.x < -5.99f && reversed.formationOffset.x < start;
+        stable &= std::abs(game.formationOffset.x-5.25f)<.001f && game.flightVelocity.x==6.f &&
+                  reversed.flightVelocity.x < -5.5f && reversed.formationOffset.x < start;
     }
     check(coasts && brakes && stable, "thrust, coasting and counter-thrust preserve momentum and stopping distance at 30, 60 and 120 Hz");
+
+    bool ramp = true, stop = true, reverse = true, diagonal = true, frozen = true;
+    for (bool boss : {false,true}) for (int rate : {30,60,120}) {
+        Game3D game;
+        game.startRun(12);
+        if (boss) {
+            game.level=3;
+            game.phase=Phase::Upgrade;
+            game.skipUpgrade();
+        }
+        const float dt=1.f/rate;
+        const auto initial=game.orbit;
+        Input turn;
+        turn.orbitSteer.y=1.f;
+        game.update(turn,dt);
+        ramp &= std::abs(game.orbitVelocity.y - 4.f*Game3D::OrbitTurnSpeed*dt)<1e-5f;
+        for (int i=1;i<rate/2;++i) game.update(turn,dt);
+        ramp &= std::abs(game.orbitVelocity.y - Game3D::OrbitTurnSpeed)<1e-5f;
+        auto reversing=game;
+        turn.orbitSteer.y=-1.f;
+        reversing.update(turn,dt);
+        game.update({},dt);
+        reverse &= reversing.orbitVelocity.y>0 && reversing.orbitVelocity.y<game.orbitVelocity.y;
+        for (int i=1;i<rate/2;++i) {
+            game.update({},dt);
+            reversing.update(turn,dt);
+        }
+        reverse &= reversing.orbitVelocity.y<-.99f*Game3D::OrbitTurnSpeed;
+        auto expected=initial;
+        // Medio segundo de mando, descontando media rampa de arranque y sumando media frenada.
+        expected.turn(0,Game3D::OrbitTurnSpeed*(.5f-.25f/2.f+1.f/12.f));
+        stop &= game.orbitVelocity.y==0 && dot(expected.axes().forward,game.shipAxes().forward)>.999999f;
+        turn.orbitSteer={1.f,-1.f};
+        for (int i=0;i<rate/2;++i) game.update(turn,dt);
+        diagonal &= std::abs(std::hypot(game.orbitVelocity.x,game.orbitVelocity.y)-Game3D::OrbitTurnSpeed)<1e-5f;
+        const auto before=game.shipAxes();
+        game.pause();
+        game.update({},dt);
+        frozen &= dot(before.forward,game.shipAxes().forward)>.999999f;
+        game.phase=Phase::Upgrade;
+        game.skipUpgrade();
+        frozen &= game.orbitVelocity.x==0 && game.orbitVelocity.y==0;
+    }
+    check(ramp && stop,"keyboard pitch ramps and coasts to the same angle at 30, 60 and 120 Hz in both arenas");
+    check(reverse && diagonal,"counter-steering brakes before reversing and diagonal steering preserves the target speed");
+    check(frozen,"pausing freezes an orbital turn and entering another sector clears angular velocity");
 }

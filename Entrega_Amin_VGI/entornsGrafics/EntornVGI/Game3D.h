@@ -47,7 +47,8 @@ struct Input {
     bool left = false, right = false, fire = false;
     bool up = false, down = false, special = false;
     bool approach = false, retreat = false;
-    float orbitYaw = 0, orbitPitch = 0; // Giro local solicitado para este paso, en radianes.
+    float orbitYaw = 0, orbitPitch = 0; // Incrementos angulares explícitos, en radianes.
+    Vec2 orbitSteer{}; // Mando sostenido de giro y cabeceo, entre -1 y 1.
 };
 struct AimRay {
     FlightVector origin{}, direction{}; // World coordinates, unit direction.
@@ -105,7 +106,7 @@ struct Obstacle {
 class Game3D {
 public:
     static constexpr float Step = 1.f / 60.f;
-    static constexpr float OrbitTurnStep = 1.25f * Step; // Giro con una tecla durante un paso fijo.
+    static constexpr float OrbitTurnSpeed = 1.25f; // Radianes por segundo a pleno mando.
     static constexpr FlightVector FormationCenter{0.f,20.f,0.f};
     static constexpr float EnemyScale = 1.45f;
     static constexpr float BossScale = 2.3f;
@@ -138,6 +139,11 @@ public:
     static constexpr float FormationStrafeLimit=9.f;
     Vec2 formationOffset{}; // Desplazamiento horizontal y vertical en el plano de tiro.
     FlightVector flightVelocity{}; // Derecha del piloto, radio hacia fuera y altura local.
+    float lateralThrust=0.f; // Empuje lateral aplicado, con signo hacia la aceleración.
+    bool combatCockpit=false;
+    bool cockpitView() const { return stage==Stage::Evasion || combatCockpit; }
+    bool sightAim() const { return pointerAim.active || (combatCockpit && stage!=Stage::Evasion); }
+    Vec2 orbitVelocity{}; // Velocidad angular en los ejes locales del piloto (rad/s).
     bool orbitalFight() const { return rogueMode && stage == Stage::Boss && !enemies.empty(); }
     bool formationOrbit() const { return rogueMode && stage == Stage::Combat && !enemies.empty(); }
     bool usesOrbit() const { return orbitalFight() || formationOrbit(); }
@@ -231,6 +237,8 @@ private:
     std::uint32_t runRng = 1;
     Phase panelReturn = Phase::Menu;
     Phase hangarReturn = Phase::Menu;
+    float lateralBrakePause=0.f;
+    float moveLateral(float command,float speed,float dt);
     void startSector();
     void finishSector();
     void updateEquipment();

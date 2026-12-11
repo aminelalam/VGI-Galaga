@@ -10,6 +10,7 @@ uniform vec3 skinColor;
 uniform vec3 skinAccent;
 uniform float skinAmount;
 uniform int skinPattern;
+uniform float cockpitThrust;
 
 // GL-6, pp. 18, 38 and 49-52. Lighting is evaluated in world coordinates.
 struct Light {
@@ -50,6 +51,17 @@ void main() {
     }
 
     vec3 emissive = material.emission * base;
+    if (cockpitThrust * localPosition.x < 0.0) {
+        // Una tira en cada panel del OBJ. Un impulso hacia +X enciende la de babor.
+        vec3 panel = vec3(abs(localPosition.x), localPosition.yz);
+        vec3 nearest = vec3(clamp(panel.x, 0.23, 0.43), 1.39, -0.34);
+        vec3 offset = panel - nearest;
+        float distanceSquared = dot(offset, offset);
+        float lens = 1.0 - smoothstep(0.012, 0.021, sqrt(distanceSquared));
+        float spill = exp(-distanceSquared / 0.014);
+        emissive += abs(cockpitThrust) * (lens * vec3(0.60, 0.96, 1.0)
+                                        + spill * vec3(0.025, 0.31, 0.39));
+    }
     vec3 ambient = material.ambient * base * ambientLight;
     float cosine = max(dot(n, lightDirection), 0.0);
     vec3 diffuse = material.diffuse * base * light.diffuse * cosine;

@@ -82,6 +82,15 @@ inline Vec2 dodge(const Game3D& game, Vec2 preferred) {
     return best;
 }
 
+inline float lateralControl(const Game3D& game,float gap) {
+    const float v=game.flightVelocity.x;
+    const float top=std::min(9.5f,6.f*(1.f+.08f*game.modulePower(ModuleType::Engine)));
+    const float stopping=v*v/(12.f*top)+std::abs(v)*Game3D::Step+.045f;
+    if (std::abs(v)>.001f && (gap*v<=0.f || std::abs(gap)<=stopping))
+        return v>0.f ? -1.f : 1.f;
+    return float(gap>.055f)-float(gap<-.055f);
+}
+
 inline Input pilot(const Game3D& game) {
     if (game.orbitalFight()) {
         Input orbit;
@@ -108,6 +117,10 @@ inline Input pilot(const Game3D& game) {
             orbit.left = -east.x > .4f*std::abs(east.z);
             orbit.up = east.z > .4f*std::abs(east.x);
             orbit.down = -east.z > .4f*std::abs(east.x);
+        }
+        if (!orbit.left && !orbit.right) {
+            orbit.left=game.flightVelocity.x>.001f;
+            orbit.right=game.flightVelocity.x<-.001f;
         }
         return orbit;
     }
@@ -140,11 +153,13 @@ inline Input pilot(const Game3D& game) {
     auto axis = [](float gap) { return float(gap > .07f) - float(gap < -.07f); };
     Vec2 direction{axis(gap.x), axis(gap.y)};
     if (game.stage != Stage::Evasion) direction = dodge(game, direction);
+    if (direction.x==axis(gap.x)) direction.x=lateralControl(game,gap.x);
+    else if (direction.x==0) direction.x=lateralControl(game,0.f);
     Input steer{direction.x < 0, direction.x > 0, game.stage != Stage::Evasion,
                 direction.y > 0, direction.y < 0, game.stage == Stage::Boss};
     // El piloto da toques a la flecha derecha mientras esquiva con WASD.
     const auto tick = std::lround(game.stageTime / Game3D::Step);
-    if (game.formationOrbit() && tick % 7 == 0) steer.orbitYaw = Game3D::OrbitTurnStep;
+    if (game.formationOrbit() && tick % 7 == 0) steer.orbitSteer.x = 1.f;
     return steer;
 }
 
