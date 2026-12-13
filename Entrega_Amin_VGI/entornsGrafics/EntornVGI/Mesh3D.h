@@ -12,12 +12,12 @@ struct MeshVertex {
     glm::vec3 normal;
     glm::vec2 uv;
     glm::vec4 color;
-    glm::vec2 surface{1.f, 1.f}; // Specular gain and shininess relative to the GL-6 material.
-    float wingSide = 0.f; // -1 / +1 para las piezas articuladas del acorazado.
+    glm::vec2 surface{1.0f, 1.0f}; // Specular gain and shininess relative to the GL-6 material.
+    float wingSide = 0.0f;         // -1 / +1 para las piezas articuladas del acorazado.
 };
 
 class Mesh3D {
-public:
+  public:
     Mesh3D() = default;
     Mesh3D(const Mesh3D&) = delete;
     Mesh3D& operator=(const Mesh3D&) = delete;
@@ -32,17 +32,18 @@ public:
     bool valid() const { return vao != 0 && vbo != 0 && ebo != 0 && count != 0; }
     glm::vec3 minimum() const { return lower; }
     glm::vec3 maximum() const { return upper; }
-private:
+
+  private:
     unsigned int vao = 0, vbo = 0, ebo = 0;
     std::size_t count = 0, storedVertices = 0;
     glm::vec3 lower{0}, upper{0};
 };
 
 class ModelLibrary {
-public:
+  public:
     static constexpr unsigned int MeshCount = 15;
-    Mesh3D ships[3];       // Flecha, Delta, Doble Motor; noses point to +Y.
-    Mesh3D enemies[3];     // Abeja, Escarabajo, Jefe; heads point to -Y.
+    Mesh3D ships[3];          // Flecha, Delta, Doble Motor; noses point to +Y.
+    Mesh3D enemies[3];        // Abeja, Escarabajo, Jefe; heads point to -Y.
     Mesh3D distantEnemies[2]; // Closed lower-detail versions for small distant targets.
     Mesh3D scenery;
     Mesh3D asteroid, cockpit, stars;
@@ -52,7 +53,8 @@ public:
     bool verifyGpu() const;
     unsigned int uploadCount() const { return uploads; }
     std::size_t vertexCount() const;
-private:
+
+  private:
     unsigned int uploads = 0;
 };
 
