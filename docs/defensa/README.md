@@ -18,15 +18,20 @@ La presentación dura cinco minutos, incluida la prueba de cabina. En el guion, 
 ## Material de consulta
 
 - [Cómo leer el código](05-Leer-el-codigo.pdf) explica los decimales, las condiciones y el ejemplo de un punto de control en una página.
-
 - [Defensa por personas](02-Defensa-por-personas.pdf) recoge las seis intervenciones, los encargos de las actas y las preguntas de cada integrante.
 - [Manual general](03-Manual-general.pdf) reúne el funcionamiento del juego, el flujo de recursos y las pruebas con un índice temático.
-- [Matemáticas del juego](04-Matematicas-del-juego.pdf) incluye el ejemplo de las naves 1 y 5 y la comprobación de la continuidad en G.
+- [Matemáticas del juego](04-Matematicas-del-juego.pdf) incluye el ejemplo de las naves 1 y 5 y el cálculo de las velocidades en Q₂ y en G.
 - [Guía del proyecto](../../GUIA_EQUIPO.md) relaciona los apartados de la memoria con el código y las capturas.
 
 ## Cómo ensayar el picado
 
-En la diapositiva 5 se comparan dos naves. En la 6 se comparan las dos curvas de la nave 1. Para ver por qué coinciden las tres primeras filas de las matrices de Bézier, abre las páginas 5 y 8 de la guía de Ferran. En la 9 se calcula una posición a mitad de la Bézier. Las páginas 10 y 11 explican por qué podía verse un giro brusco con continuidad C¹ y cómo se reparte ahora el tiempo.
+**Diapositiva 4.** Empieza en la [captura del sector 1](../../Capturas_final/47-formacion-cuadrada.png). Con el piloto quieto, la cara elegida tiene normal (0, −1). El [índice del puesto](https://github.com/aminelalam/VGI-Galaga/blob/a35ff33dbe9123d25838a97d485272b3434ed74d/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L220) es el opuesto del número de fila. El juego [conserva el máximo y todos los empates](https://github.com/aminelalam/VGI-Galaga/blob/a35ff33dbe9123d25838a97d485272b3434ed74d/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L1451). En la página 10 de la guía de Ferran se ve qué ocurre si queda una sola nave en el borde.
+
+Sigue el azul desde S hasta G. La [proyección de la cámara](https://github.com/aminelalam/VGI-Galaga/blob/a35ff33dbe9123d25838a97d485272b3434ed74d/Entrega_Amin_VGI/entornsGrafics/EntornVGI/GameCamera3D.h#L80) sitúa G por debajo de la pantalla. Desde G sigue el naranja hasta Q₂ y después hasta Q₃, que es [la posición del piloto cuando se dio el aviso](https://github.com/aminelalam/VGI-Galaga/blob/a35ff33dbe9123d25838a97d485272b3434ed74d/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L331). La captura lleva la trayectoria de ida superpuesta. Las páginas 4 y 11 explican por qué dos puntos separados en el espacio pueden coincidir en la imagen.
+
+**Diapositiva 5.** Compara las naves 1 y 5. Las páginas 5 y 8 explican por qué coinciden las tres primeras filas de las matrices de Bézier y cambian las dos últimas. En la 9 se calcula una posición a mitad de la curva.
+
+**Diapositiva 6.** Distingue la [separación entre nudos](https://github.com/aminelalam/VGI-Galaga/blob/a35ff33dbe9123d25838a97d485272b3434ed74d/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L120) del [reparto de segundos](https://github.com/aminelalam/VGI-Galaga/blob/a35ff33dbe9123d25838a97d485272b3434ed74d/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L149). La ida dura 1,84 s. Aunque sus tramos duren 1,09 y 0,75 s, al pasar por Q₂ se usan la misma tangente y el mismo [ritmo de avance](https://github.com/aminelalam/VGI-Galaga/blob/a35ff33dbe9123d25838a97d485272b3434ed74d/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L202). El vector velocidad coincide a ambos lados. En las páginas 11 a 15 se desarrolla el cálculo y se comprueba la continuidad C¹ en Q₂ y en G.
 
 Con el piloto quieto en la primera salida de la semilla 1, el cambio máximo de dirección en 100 ms bajó de 104° a 39°. La duración de cada maniobra sigue siendo 7,70 s a velocidad base. Podéis abrir el [cálculo del tiempo](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L170) y la [prueba del giro](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/tests/EnemyFlightChecks.h#L124).
 
