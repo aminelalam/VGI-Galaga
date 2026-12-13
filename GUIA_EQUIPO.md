@@ -15,6 +15,10 @@ Para preparar la defensa, abre esta guía desde la carpeta del código y la [sol
 
 La tabla 1 del Control 2 estimaba el avance de cada propuesta a 26 de noviembre en un 70 % para las curvas, un 95 % para las partículas, un 100 % para disparos y colisiones, un 50 % para instancing y explosiones con geometry shader y un 55 % para la animación del jefe. El sorteo de pinturas figura como trabajo de todo el grupo. La salida de atacantes en fila, la abertura que se estrecha, los ataques globales del jefe y las distintas formas de la formación son ampliaciones pedidas después del Control 2. Cada integrante puede explicarlas desde su tema del acta.
 
+## Cómo leer el código
+
+La [hoja de C++](docs/defensa/05-Leer-el-codigo.pdf) explica la letra `f`, el operador `? :` y el signo de `side` con el control de una nave. En [moveEnemies](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L1240) se ve el orden de cada paso. Primero se actualizan las posiciones, después se comprueban las líneas de tiro y por último se prepara la siguiente salida. El jefe orbital tiene su propio reloj.
+
 ## Mejoras implementadas en el vuelo y la cabina
 
 | Mejora | Qué se ve y cómo explicarlo en la defensa |
@@ -28,7 +32,7 @@ La tabla 1 del Control 2 estimaba el avance de cada propuesta a 26 de noviembre 
 
 ## Amin · Reglas, distancia de combate y partículas
 
-[Guía de Amin](docs/defensa/personas/Galaga3D-Amin.pdf) · [Onda del jefe](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L592) · [Zona de peligro](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/BossAttack.h#L28) · [Cambio de sector](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L193)
+[Guía de Amin](docs/defensa/personas/Galaga3D-Amin.pdf) · [Onda del jefe](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L826) · [Zona de peligro](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/BossAttack.h#L31) · [Cambio de sector](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L245)
 
 En [Game3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp), sigue `startRun → startSector → finishSector → chooseUpgrade`. La simulación decide cuándo se ha cumplido el objetivo y qué puede instalarse. La pantalla lee ese estado. Por ejemplo, si eliges escudo por segunda vez aumenta el nivel del módulo que ya llevas. `moduleDestination` localiza su ranura. Esta separación permite probar las reglas incluso sin abrir una ventana.
 
@@ -40,7 +44,7 @@ Para explicar un impacto, sigue `Game3D::addEffect` y después `buildWorld` y `d
 
 ## Pablo · Leer el ataque del jefe
 
-[Guía de Pablo](docs/defensa/personas/Galaga3D-Pablo.pdf) · [Cámara](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/GameCamera3D.h#L34) · [Giro orbital](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/BossOrbit.h#L45) · [Alas](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/shaders/galaga3d.vert#L26)
+[Guía de Pablo](docs/defensa/personas/Galaga3D-Pablo.pdf) · [Cámara](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/GameCamera3D.h#L32) · [Giro orbital](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/BossOrbit.h#L46) · [Alas](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/shaders/galaga3d.vert#L26)
 
 Antes de apuntar, el jugador necesita reconocer que el jefe va a disparar. Busca `startBoss`, `moveEnemies` y `fireEnemy` en [Game3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp). En el prototipo, `updateBossWave` decide el instante de la salva y `fireEnemy` crea los proyectiles. Comprueba dónde pasa de tres a cinco tiros al llegar a media vida. En [Renderer3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Renderer3D.cpp) busca `warningPulse`, que cambia el aspecto de la malla durante el aviso.
 
@@ -52,7 +56,7 @@ Antes de apuntar, el jugador necesita reconocer que el jefe va a disparar. Busca
 
 ## Ferran · Cámara, interfaz y trayectorias
 
-[Guía de Ferran](docs/defensa/personas/Galaga3D-Ferran.pdf) · [Elección de la fila](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L1010) · [Bézier y P₂](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L205) · [Empalme en G](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L198) · [Catmull-Rom](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L79)
+[Guía de Ferran](docs/defensa/personas/Galaga3D-Ferran.pdf) · [Elección de la fila](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L1413) · [Bézier y P₂](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L404) · [Empalme en G](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L397) · [Catmull-Rom](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L113)
 
 La cadena de dibujo está en [Renderer3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Renderer3D.cpp) y en [galaga3d.vert](Entrega_Amin_VGI/entornsGrafics/EntornVGI/shaders/galaga3d.vert). La matriz `model` coloca cada malla en el mundo, `view` representa la cámara y `projection` aplica la proyección. El vértice termina en `projection * view * model * vec4(position, 1)`. En la portada se transforma la misma nave que se utiliza para jugar. Los botones y las cartas se dibujan a continuación en [Renderer2D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Renderer2D.cpp). Puedes pulsar **F2** para ver los triángulos de la nave mientras se balancea.
 
@@ -86,7 +90,20 @@ En el combate orbital, cada píxel del fondo toma su dirección en el mundo de l
 
 ### Cómo sale una fila en picado
 
-**Para explicar las curvas.** Marca sobre el dibujo el puesto de una nave, el punto donde se incorpora a la fila y la posición del jugador al darse el aviso. `makeBlockRoute` sitúa el recorrido común por fuera del bloque para dejar libres los puestos ocupados. En el primer sector Normal, cada nave sale por una Bézier de cuarto grado de 1,55 s, sigue cinco tramos de Catmull–Rom de 0,92 s y vuelve a su puesto por otra Bézier del mismo grado. En `orbitalDocking` interpolamos entre dos Bézier cúbicas para obtener la curva de cuarto grado. El punto de control adicional aparta la nave del borde antes del giro. Los dos primeros tramos llegan al lugar donde estaba el jugador al darse el aviso. Los tres siguientes describen el giro de vuelta. Las naves salen cada 0,70 s. Cada una recorre la curva común con su propio reloj, incluso si el líder cae. En los empalmes, `dockingHandle` calcula el punto de control Bézier que iguala la velocidad con la de Catmull–Rom. Así se evita un tirón al entrar o salir de la fila. [EnemyFlight.h](Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h)
+**Cómo se reparte la maniobra.** En el primer sector de Normal cada nave tarda 7,70 s desde que despega. Las seguidoras salen cada 0,70 s. La fila guarda una sola ruta y cada nave la recorre con su propio reloj. Si cae la primera, las demás siguen sin cambiar de horario.
+
+| Desde el despegue | Recorrido |
+| --- | --- |
+| 0 a 1,55 s | Una Bézier de grado cuatro lleva la nave de su puesto S a la puerta G. En `orbitalDocking` combinamos dos cúbicas para calcularla. |
+| 1,55 a 3,39 s | Los dos primeros tramos de Catmull–Rom llegan al punto donde estaba el piloto cuando se encendió el aviso. |
+| 3,39 a 6,15 s | Los tres tramos siguientes rodean la formación hasta la puerta de vuelta. |
+| 6,15 a 7,70 s | Otra Bézier devuelve cada nave a su propio puesto. |
+
+**Por qué se veía un giro brusco con continuidad C¹.** Compartir posición y velocidad en la unión evita un salto justo en ese punto. Un instante después, la dirección puede cambiar muy deprisa. La [variante centrípeta](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L120) separa los nudos según la raíz de la distancia y calcula una tangente común en cada nudo interior. En las dos puertas fijamos la tangente para enlazar con la Bézier.
+
+**Cómo se calcula el tiempo.** En órbita, [prepareClock](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L170) divide cada tramo en 16 partes. Para cada parte suma la distancia recorrida y diez veces el giro en radianes. Reparte los 1,84 s de la ida y los 2,76 s de la vuelta según esos pesos. [columnPosition](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L374) interpola el avance entre muestras para que la velocidad coincida a ambos lados de cada unión. En el recorrido clásico, más corto, usamos seis partes y una unidad de distancia por radián.
+
+**Una prueba que podemos repetir.** Con el piloto quieto en el primer ataque de la semilla 1, medimos la dirección de la trayectoria en tres dimensiones. Comparamos el primer y el último milisegundo de cada ventana de 100 ms. El giro máximo de la ruta compartida pasó de 103,91° a 39,05°. La [prueba de regresión](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/tests/EnemyFlightChecks.h#L124) avisa si llega a 45°. La orientación del morro se calcula aparte en `turnHull`.
 
 **Cómo calculamos los vectores relativos.** En el código guardamos los controles en coordenadas del mundo. Para explicarlos desde el puesto S de una nave, restamos S a cada control. En la salida, los cinco controles son S, S, S + 4,5 n, H y G. Al restar S quedan 0, 0, 4,5 n, H − S y G − S. La normal exterior n depende del borde elegido. En el primer picado del cuadrado de la semilla 1 vale (0; −1; 0). Todas las naves de esa fila comparten el punto de unión G = (−2; 6,2; −9). Desde la primera, el vector hasta G es (3,3; −8,5; −9). Desde la quinta es (−7,3; −8,5; −9).
 
@@ -94,13 +111,13 @@ En el combate orbital, cada píxel del fondo toma su dirección en el mundo de l
 
 **Qué pasa con una fila rodeada.** Se busca el borde ocupado de la capa elegida. Una fila interior espera si tiene otra delante en esa dirección. P₂ orienta el arranque y la nave puede girar antes de pasar a su altura. Las 4,5 unidades miden la distancia al control. En la diapositiva 6 seguimos a la nave 1 hasta la unión con Catmull-Rom.
 
-**Por qué coinciden las velocidades.** Los puntos vecinos de G en Catmull–Rom son Q₀ y Q₂. La velocidad de la curva común al pasar por G es v = (Q₂ − Q₀) / (2 · 0,92). Al terminar la Bézier, la velocidad es 4(G − H) / 1,55. Al igualarlas obtenemos H = G − (1,55 / 4) v. En la vuelta cambiamos el signo y recorremos la Bézier al revés. Si sube la dificultad aceleramos el reloj de las dos curvas por igual, así que conservamos el empalme.
+**Por qué coinciden las velocidades.** Los puntos vecinos de G en Catmull–Rom son Q₀ y Q₂. Elegimos la velocidad de paso v = (Q₂ − Q₀) / (2 · 0,92). Los 0,92 s son una referencia para la puerta. En el ejemplo de la presentación, los dos primeros tramos duran 1,09 y 0,75 s. Al terminar la Bézier, la velocidad es 4(G − H) / 1,55. Al igualarlas obtenemos H = G − (1,55 / 4) v. En la vuelta cambiamos el signo y recorremos la Bézier al revés. Si sube la dificultad aceleramos el reloj de las dos curvas por igual, así que conservamos el empalme.
 
 En la demo del Control 2 el regreso todavía usaba Bézier. Para relacionarlo con la figura 2 del control, señala qué puntos interpola Catmull–Rom en el giro del grupo y qué puntos de control fijan la tangente de las Bézier en los extremos.
 
 ## Iker · Simulación, disparo e impacto
 
-[Guía de Iker](docs/defensa/personas/Galaga3D-Iker.pdf) · [Puntería](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/GameCamera3D.h#L68) · [Impactos](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L1133) · [Tiro libre](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyAim.h#L49)
+[Guía de Iker](docs/defensa/personas/Galaga3D-Iker.pdf) · [Puntería](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/GameCamera3D.h#L69) · [Impactos](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L1579) · [Tiro libre](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyAim.h#L61)
 
 **Empuje y frenado.** Con el motor básico, A y D aceleran lateralmente hasta 6 unidades/s en 0,25 s. Al soltar la tecla, la tobera se apaga y la velocidad lateral se conserva. A velocidad máxima, la nave tarda 0,125 s en frenar y recorre 0,375 unidades hacia el lado por el que avanzaba, frente a las 0,50 de antes. Si además subes, la distancia lateral es la misma. Tienes 0,14 s para soltar el contramando con la nave parada. Si lo mantienes, arrancas en sentido contrario. El desplazamiento vertical y el giro con flechas conservan el frenado al soltar. En una órbita, el desplazamiento tangencial dividido por el radio da el ángulo recorrido en radianes. [Game3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp)
 
@@ -140,7 +157,7 @@ En la versión orbital importa la posición real de los cascos. La comprobación
 
 ## Oriol · Pruebas e instancing
 
-[Guía de Oriol](docs/defensa/personas/Galaga3D-Oriol.pdf) · [Frenada](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L774) · [Radar](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Renderer2D.cpp#L445) · [Pruebas de vuelo](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/tests/OrbitChecks.h#L141)
+[Guía de Oriol](docs/defensa/personas/Galaga3D-Oriol.pdf) · [Frenada](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L1073) · [Radar](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Renderer2D.cpp#L589) · [Pruebas de vuelo](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/tests/OrbitChecks.h#L160)
 
 [Game3DTests.cpp](Entrega_Amin_VGI/entornsGrafics/tests/Game3DTests.cpp) ejercita reglas y colisiones sin GPU. [DemoVerification.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/DemoVerification.cpp) comprueba el recorrido por ventanas MFC y fotogramas OpenGL. Una captura preparada sirve para inspeccionar una situación repetible. Una partida con controles ordinarios sirve para comprobar que se puede llegar a ella jugando. En `VerifyDemoRendering` se identifica el origen de las capturas.
 
@@ -158,7 +175,7 @@ En [Mesh3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Mesh3D.cpp), `upload` 
 
 ## David · Efectos, dificultad y evidencias
 
-[Guía de David](docs/defensa/personas/Galaga3D-David.pdf) · [Entrada y simulación](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/GameView3D.cpp#L368) · [Dificultad](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/CombatPace.h#L11) · [Figuras](https://github.com/aminelalam/VGI-Galaga/blob/4b86a364d6b3bc3cdaa63d1480a94040c6c8f50c/docs/defensa/modelos.py#L14)
+[Guía de David](docs/defensa/personas/Galaga3D-David.pdf) · [Entrada y simulación](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/GameView3D.cpp#L507) · [Dificultad](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/Entrega_Amin_VGI/entornsGrafics/EntornVGI/CombatPace.h#L11) · [Figuras](https://github.com/aminelalam/VGI-Galaga/blob/ce0ffde20506c2a692bf5df2a665fa3f467ed41c/docs/defensa/modelos.py#L14)
 
 Para explicar una explosión conviene seguir un impacto real. Las chispas que muestra el juego salen de `addEffect` y se dibujan como `GL_POINTS`. La propuesta del acta plantea un *geometry shader* que recibe una primitiva y puede emitir otras desplazadas. Por ejemplo, cada triángulo de una nave destruida podría separarse del casco en la dirección de su normal. En el programa de mallas del juego se enlazan el [vertex shader](Entrega_Amin_VGI/entornsGrafics/EntornVGI/shaders/galaga3d.vert) y el [fragment shader](Entrega_Amin_VGI/entornsGrafics/EntornVGI/shaders/galaga3d.frag). Presenta las chispas como el efecto jugable y la fragmentación como trabajo propuesto en el control. [GL-2, sección 6, pp. 90–96](docuemntacion/GL-2.%20Shaders.pdf)
 
@@ -224,14 +241,14 @@ Para cambiar una regla C++ basta con compilar. [build-demo.cmd](build-demo.cmd) 
 
 **Qué hace el portátil.** Windows identifica la placa como **ASUSTeK M3407GA**. El procesador es un **Ryzen AI 7 445** y el contexto OpenGL de la demo identifica la **Radeon 840M** integrada. La CPU calcula posiciones, colisiones y matrices y envía el trabajo de dibujo. La GPU transforma vértices, rasteriza triángulos y calcula el color de los fragmentos. Ambas utilizan memoria del sistema. Las mallas se cargan al iniciar y el juego actualiza los búferes que cambian, como las partículas y el HUD. [Ficha del procesador de AMD](https://www.amd.com/en/products/processors/laptop/ryzen/ai-400-series/amd-ryzen-ai-7-445.html) · [Memoria compartida en gráficos integrados](https://www.amd.com/en/resources/support-articles/faqs/pa-280.html)
 
-**Medición del 12 de diciembre.** Release x64, OpenGL 4.6, 1280 × 720 y MSAA de cuatro muestras. En cada escena fija se dibujaron diez fotogramas de calentamiento y se midieron los sesenta siguientes. Las dos primeras columnas son tiempos de GPU obtenidos con `GL_TIME_ELAPSED`. El reloj de pared incluye la preparación de las llamadas y la espera de `glFinish`. El percentil 95 ayuda a ver los fotogramas lentos que oculta la mediana. [Informe del ejecutable](Capturas_final/render-report.txt) · [Consultas de tiempo de Khronos](https://github.com/KhronosGroup/OpenGL-Registry/blob/main/extensions/ARB/ARB_timer_query.txt)
+**Medición del 13 de diciembre.** Release x64, OpenGL 4.6, 1280 × 720 y MSAA de cuatro muestras. En cada escena fija se dibujaron diez fotogramas de calentamiento y se midieron los sesenta siguientes. Las dos primeras columnas son tiempos de GPU obtenidos con `GL_TIME_ELAPSED`. El reloj de pared incluye la preparación de las llamadas y la espera de `glFinish`. El percentil 95 ayuda a ver los fotogramas lentos que oculta la mediana. [Informe del ejecutable](Capturas_final/render-report.txt) · [Consultas de tiempo de Khronos](https://github.com/KhronosGroup/OpenGL-Registry/blob/main/extensions/ARB/ARB_timer_query.txt)
 
 | Escena | GPU mediana | GPU p95 | Pared mediana | Pared p95 | Llamadas de malla / partículas / interfaz y fondo |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Portada | 1,38 ms | 1,43 ms | 1,71 ms | 1,92 ms | 1 / 1 / 15 |
-| Cuadrado de 25 naves | 1,26 ms | 1,34 ms | 1,76 ms | 2,10 ms | 30 / 1 / 13 |
-| Pirámide de 52 naves | 1,37 ms | 1,47 ms | 2,09 ms | 2,40 ms | 58 / 1 / 13 |
-| Jefe con onda ecuatorial | 1,45 ms | 1,51 ms | 1,86 ms | 2,39 ms | 6 / 1 / 13 |
+| Portada | 1,390 ms | 1,475 ms | 1,610 ms | 1,821 ms | 1 / 1 / 15 |
+| Cuadrado de 25 naves | 1,655 ms | 2,257 ms | 2,102 ms | 2,816 ms | 30 / 1 / 13 |
+| Pirámide de 52 naves | 1,345 ms | 1,418 ms | 1,804 ms | 2,144 ms | 58 / 1 / 13 |
+| Jefe con onda ecuatorial | 2,380 ms | 3,161 ms | 2,907 ms | 3,862 ms | 6 / 1 / 13 |
 
 Para sostener 60 fotogramas por segundo hay 16,67 ms entre imágenes. Compara ese presupuesto con el percentil 95 de cada escena, especialmente con la pirámide en Difícil. Durante una partida también cuentan la simulación, la presentación de la ventana y la sincronización con el monitor. Para repetir la medición en otro equipo, ejecuta `build-demo.cmd -Configuration Release -Verify` y busca las cuatro filas `PROFILE` en el informe del directorio `bin/x64/Release/verification`. [Verificador](Entrega_Amin_VGI/entornsGrafics/EntornVGI/DemoVerification.cpp)
 

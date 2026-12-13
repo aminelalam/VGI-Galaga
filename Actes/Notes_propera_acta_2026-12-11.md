@@ -45,3 +45,11 @@ El repartiment segueix les responsabilitats del Control 2 i de les actes anterio
 | Iker | Va provar el tret simple contra el cap des de dos angles. | Quina part va fer perquè la mira, el contacte del radar i el tret coincidissin. |
 | Oriol | Va revisar amb el David l’efecte de l’armadura al Control 2. | Quins ajustos de la frenada i dels indicadors de cabina ha revisat amb el grup. |
 | David | Ha portat la memòria i la presentació, i va revisar l’armadura amb l’Oriol. | Quines captures o explicacions de la nova versió va preparar per a la memòria. |
+
+## 13 de desembre · Proves de vol per a l’acta 10
+
+**Gir de les files.** Al primer atac de la llavor 1, amb el pilot quiet i dificultat Normal, el canvi màxim de direcció en 100 ms ha baixat de 103,91° a 39,05°. Hem mesurat la trajectòria en 3D al tram compartit. El morro gira amb un límit propi. La fila fa servir Catmull–Rom centrípeta amb tangents fixades a les dues unions amb la Bézier. El temps de cada tram depèn de la distància i del gir. La maniobra manté els 7,70 s de base i les naus surten amb 0,70 s de diferència.
+
+**Codi i defensa.** Hem separat el moviment de les naus, la comprovació de la línia de tir i la preparació de l’atac següent. Hem substituït les condicions encadenades per passos explícits i hem escrit els decimals complets. La diapositiva 4 mostra la trajectòria nova. La guia de Ferran explica com s’enllacen les velocitats a G i per què encara es podia veure un gir sobtat amb continuïtat C¹.
+
+**Comprovacions.** Han passat 234 proves de lògica i 121 comprovacions de la verificació gràfica de Windows. Les tres proves de lògica noves cobreixen els punts i els temps de pas, el gir màxim i la velocitat a les dues portes. El pilot automàtic que fa les captures ara recorre l’oval a 0,5 rad/s perquè esquivi la primera fila. Les 25 naus es reagrupen després de cadascun dels tres atacs. Queda pendent recollir la valoració dels companys durant l’assaig.
