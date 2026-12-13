@@ -9,8 +9,8 @@ struct ObservedMeteorWall {
     float cornerRockRadius;
 };
 
-std::vector<ObservedMeteorWall> flyMeteorCorridors(std::uint32_t seed, Difficulty mode,
-                                                   int lastSector, bool& crossedIntact) {
+std::vector<ObservedMeteorWall>
+flyMeteorCorridors(std::uint32_t seed, Difficulty mode, int lastSector, bool& crossedIntact) {
     Game3D game;
     game.selectDifficulty(mode);
     game.startRun(seed);
@@ -23,19 +23,25 @@ std::vector<ObservedMeteorWall> flyMeteorCorridors(std::uint32_t seed, Difficult
             continue;
         }
         if (game.stage != Stage::Evasion) {
-            for (auto& enemy : game.enemies) enemy.alive = false;
+            for (auto& enemy : game.enemies) {
+                enemy.alive = false;
+            }
             game.update({});
             continue;
         }
         game.update(pilot(game));
         crossedIntact &= game.damageFlash == 0;
-        if (game.obstacles.empty() || game.obstacles.back().id <= lastRockId) continue;
+        if (game.obstacles.empty() || game.obstacles.back().id <= lastRockId) {
+            continue;
+        }
         lastRockId = game.obstacles.back().id;
         const float wallY = game.obstacles.back().pos.y;
         const Vec2 center = openingAt(game, wallY);
-        float freeRadius = 1000.f;
+        float freeRadius = 1000.0f;
         for (const auto& rock : game.obstacles) {
-            if (std::abs(rock.pos.y - wallY) > .01f) continue;
+            if (std::abs(rock.pos.y - wallY) > 0.01f) {
+                continue;
+            }
             const float distance = std::hypot(center.x - rock.pos.x, center.y - rock.z);
             freeRadius = std::min(freeRadius, distance - rock.radius);
         }
@@ -59,11 +65,11 @@ void checkMeteorWalls() {
     for (std::size_t i = 0; i < first.size(); ++i) {
         const auto& a = first[i];
         const auto& b = repeat[i];
-        identical &= a.center.x == b.center.x && a.center.y == b.center.y &&
-            a.cornerRockRadius == b.cornerRockRadius;
-        different |= std::hypot(a.center.x - other[i].center.x, a.center.y - other[i].center.y) > .25f;
-        narrows &= a.openingRadius >= .76f - .001f &&
-            (i == 0 || a.openingRadius < first[i - 1].openingRadius);
+        identical &=
+            a.center.x == b.center.x && a.center.y == b.center.y && a.cornerRockRadius == b.cornerRockRadius;
+        different |= std::hypot(a.center.x - other[i].center.x, a.center.y - other[i].center.y) > 0.25f;
+        narrows &=
+            a.openingRadius >= 0.76f - 0.001f && (i == 0 || a.openingRadius < first[i - 1].openingRadius);
     }
     check(identical && different, "the seed repeats the wall geometry and another seed changes the route");
     check(narrows && !hard.empty() && hard.front().openingRadius < first.front().openingRadius,

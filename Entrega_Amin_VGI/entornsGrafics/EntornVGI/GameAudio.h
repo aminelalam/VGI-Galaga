@@ -15,7 +15,7 @@ enum class SoundEvent { Shot, Hit, Damage, Victory, Defeat, Transition, Count };
 
 // Main-thread PCM mixer. Call tick from the window timer, including during menus.
 class GameAudio {
-public:
+  public:
     GameAudio() = default;
     ~GameAudio();
     GameAudio(const GameAudio&) = delete;
@@ -30,7 +30,7 @@ public:
     bool available() const { return device != nullptr; }
     void release() noexcept;
 
-private:
+  private:
     static constexpr unsigned SampleRate = 22050;
     static constexpr std::size_t SamplesPerBlock = 384;
     using Clip = std::vector<std::int16_t>;

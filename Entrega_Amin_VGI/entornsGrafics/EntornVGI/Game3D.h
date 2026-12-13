@@ -9,18 +9,24 @@
 #include <vector>
 
 namespace galaga {
-inline constexpr float EnemyHitRadius = .76f;
-struct Vec2 { float x = 0, y = 0; };
+struct CombatPace;
+inline constexpr float EnemyHitRadius = 0.76f;
+struct Vec2 {
+    float x = 0, y = 0;
+};
 enum class Phase { Menu, Playing, Paused, Victory, Defeat, Upgrade, Hangar, Slots, ShipSelect, Settings };
 inline bool isBaseScreen(Phase phase) {
     return phase == Phase::Menu || phase == Phase::ShipSelect || phase == Phase::Hangar ||
-        phase == Phase::Slots || phase == Phase::Settings;
+           phase == Phase::Slots || phase == Phase::Settings;
 }
 enum class Stage { Combat, Evasion, Boss };
 enum class Difficulty { Normal, Hard };
 enum class Weapon { Single, Double, Triple, Missile };
 enum class ModuleType { None, Damage, FireRate, Regen, Hull, Armour, Engine, Missile };
-struct ModuleSlot { ModuleType type = ModuleType::None; int tier = 0; };
+struct ModuleSlot {
+    ModuleType type = ModuleType::None;
+    int tier = 0;
+};
 struct PlayerProfile {
     int credits = 120;
     std::uint32_t unlockedSkins = 1;
@@ -34,21 +40,34 @@ struct PlayerProfile {
     void setAudio(AudioSettings next) {
         next.music = std::clamp(next.music, 0, 100);
         next.effects = std::clamp(next.effects, 0, 100);
-        if (audio.music == next.music && audio.effects == next.effects && audio.muted == next.muted) return;
+        if (audio.music == next.music && audio.effects == next.effects && audio.muted == next.muted) {
+            return;
+        }
         audio = next;
         ++revision;
     }
 };
 enum class EnemyPhase { Entering, Formation, Warning, Diving, Returning };
 // Dos puntos auxiliares fijan las tangentes de entrada y salida de la ruta común.
-using AttackRoute = std::array<FlightVector, 8>;
+struct AttackRoute {
+    static constexpr int Legs = 5;
+    int stepsPerLeg = 0;
+    std::array<FlightVector, Legs + 3> points{};
+    // Los extremos de cada tramo comparten la misma derivada respecto al nudo.
+    std::array<glm::vec3, Legs + 1> tangent{};
+    std::array<float, Legs> interval{};
+    std::vector<float> time; // Instantes medidos desde la puerta de salida.
+    std::vector<float> rate; // Avance en el parámetro centrípeto por segundo.
+
+    float knotTime(int knot) const { return time[knot * stepsPerLeg]; }
+};
 enum class FormationShape { Square, Chevron, Steps, Prism, Pyramid };
 struct Input {
     bool left = false, right = false, fire = false;
     bool up = false, down = false, special = false;
     bool approach = false, retreat = false;
     float orbitYaw = 0, orbitPitch = 0; // Incrementos angulares explícitos, en radianes.
-    Vec2 orbitSteer{}; // Mando sostenido de giro y cabeceo, entre -1 y 1.
+    Vec2 orbitSteer{};                  // Mando sostenido de giro y cabeceo, entre -1 y 1.
 };
 struct AimRay {
     FlightVector origin{}, direction{}; // World coordinates, unit direction.
@@ -80,7 +99,7 @@ struct Bullet {
     float z = 0, previousZ = 0, velocityZ = 0;
     float velocityX = 0, velocityY = 0;
     int kind = 0, damage = 1;
-    float radius = .12f;
+    float radius = 0.12f;
     int salvo = 0;
     bool salvoHit = false;
     float forwardSpeed() const;
@@ -89,14 +108,14 @@ struct Spark {
     Vec2 pos;
     float age = 0;
     bool player = false;
-    float z = 0, duration = .55f, size = .75f;
+    float z = 0, duration = 0.55f, size = 0.75f;
 };
 struct Obstacle {
     int id = 0;
     bool alive = true;
     Vec2 pos, previous;
     float z = 0, previousZ = 0;
-    float radius = 1.12f, velocityY = -11.f;
+    float radius = 1.12f, velocityY = -11.0f;
     // La roca de la esquina conserva la referencia del paso para la mira de cabina.
     Vec2 openingCenter{};
     float openingRadius = 0;
@@ -104,24 +123,24 @@ struct Obstacle {
 
 // Fixed-step simulation in world XYZ coordinates, independent of MFC and OpenGL.
 class Game3D {
-public:
-    static constexpr float Step = 1.f / 60.f;
-    static constexpr float OrbitTurnSpeed = 1.25f; // Radianes por segundo a pleno mando.
-    static constexpr float LateralBrakeTime = .125f; // Desde la velocidad máxima hasta el reposo.
-    static constexpr float ReverseDelay = .14f;
-    static constexpr FlightVector FormationCenter{0.f,20.f,0.f};
+  public:
+    static constexpr float Step = 1.0f / 60.0f;
+    static constexpr float OrbitTurnSpeed = 1.25f;    // Radianes por segundo a pleno mando.
+    static constexpr float LateralBrakeTime = 0.125f; // Desde la velocidad máxima hasta el reposo.
+    static constexpr float ReverseDelay = 0.14f;
+    static constexpr FlightVector FormationCenter{0.0f, 20.0f, 0.0f};
     static constexpr float EnemyScale = 1.45f;
     static constexpr float BossScale = 2.3f;
     // Boss collider semiaxes: world X (wings), Y (depth), Z (height).
-    static constexpr float BossHitRadius = 3.f;
+    static constexpr float BossHitRadius = 3.0f;
     static constexpr float BossHitDepth = 2.3f;
     static constexpr float BossHitHeight = 1.5f;
     static constexpr float EnemyHitRadius = galaga::EnemyHitRadius;
     static constexpr float AimTolerance = 1.4f;
-    static constexpr float PlayerShotSpeed = 36.f;
-    static constexpr float EnemyShotSpeed = 8.f;
-    static constexpr float EnemyShotRadius = .17f;
-    static constexpr float PlayerRadius = .38f;
+    static constexpr float PlayerShotSpeed = 36.0f;
+    static constexpr float EnemyShotSpeed = 8.0f;
+    static constexpr float EnemyShotRadius = 0.17f;
+    static constexpr float PlayerRadius = 0.38f;
     static constexpr float PlayerLimitX = 7.68f;
     static constexpr float PlayerMinZ = -3.2f;
     static constexpr float PlayerMaxZ = 4.6f;
@@ -136,21 +155,24 @@ public:
     Vec2 player{0, -4}, previousPlayer{0, -4};
     BossOrbit orbit;
     BossWave bossWave;
-    static constexpr float FormationMinRadius=15.f, FormationMaxRadius=30.f;
+    static constexpr float FormationMinRadius = 15.0f, FormationMaxRadius = 30.0f;
     // El margen abarca las esquinas del volumen desde cualquier rumbo.
-    static constexpr float FormationStrafeLimit=9.f;
-    Vec2 formationOffset{}; // Desplazamiento horizontal y vertical en el plano de tiro.
+    static constexpr float FormationStrafeLimit = 9.0f;
+    Vec2 formationOffset{};        // Desplazamiento horizontal y vertical en el plano de tiro.
     FlightVector flightVelocity{}; // Derecha del piloto, radio hacia fuera y altura local.
-    float lateralThrust=0.f; // Empuje lateral aplicado, con signo hacia la aceleración.
-    bool combatCockpit=false;
-    bool cockpitView() const { return stage==Stage::Evasion || combatCockpit; }
-    bool sightAim() const { return pointerAim.active || (combatCockpit && stage!=Stage::Evasion); }
+    float lateralThrust = 0.0f;    // Empuje lateral aplicado, con signo hacia la aceleración.
+    bool combatCockpit = false;
+    bool cockpitView() const { return stage == Stage::Evasion || combatCockpit; }
+    bool sightAim() const { return pointerAim.active || (combatCockpit && stage != Stage::Evasion); }
     Vec2 orbitVelocity{}; // Velocidad angular en los ejes locales del piloto (rad/s).
     bool orbitalFight() const { return rogueMode && stage == Stage::Boss && !enemies.empty(); }
     bool formationOrbit() const { return rogueMode && stage == Stage::Combat && !enemies.empty(); }
     bool usesOrbit() const { return orbitalFight() || formationOrbit(); }
     FlightAxes shipAxes() const {
-        return usesOrbit() ? orbit.axes() : FlightAxes{{1,0,0}, {0,1,0}, {0,0,1}};
+        if (usesOrbit()) {
+            return orbit.axes();
+        }
+        return FlightAxes{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     }
     float playerZ = 0, previousPlayerZ = 0;
     int lives = 3, score = 0, shots = 0, hits = 0, kills = 0;
@@ -195,7 +217,11 @@ public:
     bool skinUnlocked(int index) const;
     int modulePower(ModuleType type) const;
     float flightSpeedLimit() const {
-        return rogueMode ? std::min(9.5f, 6.f * (1.f + .08f * modulePower(ModuleType::Engine))) : 6.f;
+        if (!rogueMode) {
+            return 6.0f;
+        }
+        const float boost = 1.0f + 0.08f * modulePower(ModuleType::Engine);
+        return std::min(9.5f, 6.0f * boost);
     }
     // Ranura en la que se instalaría esta mejora; -1 si no cabe o ya está al máximo.
     int moduleDestination(ModuleType type) const;
@@ -213,37 +239,43 @@ public:
     const Enemy* aimTarget(float tolerance = AimTolerance) const;
     const Obstacle* nextMeteorOpening() const;
     static float hitTime(Vec2 a0, Vec2 a1, Vec2 b0, Vec2 b1, float radius);
-    static float hitTime3D(Vec2 a0, Vec2 a1, float za0, float za1,
-        Vec2 b0, Vec2 b1, float zb0, float zb1, float radius);
-private:
-    float fireClock = 0, enemyFireClock = 3.f, diveClock = 5.f, obstacleClock = 1.f;
+    static float
+    hitTime3D(Vec2 a0, Vec2 a1, float za0, float za1, Vec2 b0, Vec2 b1, float zb0, float zb1, float radius);
+
+  private:
+    float fireClock = 0, enemyFireClock = 3.0f, diveClock = 5.0f, obstacleClock = 1.0f;
     float bossOrbit = 0;
     int nextId = 100, nextAttacker = 0, obstacleBurst = 0;
     int attackWave = 0;
     AttackRoute attackRoute{};
+    void chooseFormation();
     void startWave();
     void startEvasion();
     void startBoss();
     void movePlayer(const Input& input, float dt);
     void placeOnOrbit();
+    void fireBossVolley(const Enemy& boss);
     void updateBossWave(const BossOrbit& beforeMove, float dt);
     void firePlayer(Weapon mode);
     bool fireEnemy(const Enemy& enemy, float offsetX = 0, float offsetZ = 0);
     void moveEnemies(float dt);
+    void moveFormation(float dt, float speedScale);
+    void updateEnemyFire(float dt, const CombatPace& pace);
+    void scheduleAttackLine(float dt, float speedScale);
     void launchAttackLine();
     void moveObstacles(float dt);
     void spawnMeteorWall();
-    Vec2 previousOpening;  // Coordenadas X y Z del hueco anterior.
+    Vec2 previousOpening; // Coordenadas X y Z del hueco anterior.
     std::uint32_t meteorRng = 1;
     void resolveContacts(float dt);
-    void damage(float amount = 25.f);
+    void damage(float amount = 25.0f);
     void clearCombo();
     void addEffect(Vec2 pos, float z, bool playerHit, float size);
     std::uint32_t runRng = 1;
     Phase panelReturn = Phase::Menu;
     Phase hangarReturn = Phase::Menu;
-    float lateralBrakePause=0.f;
-    float moveLateral(float command,float speed,float dt);
+    float lateralBrakePause = 0.0f;
+    float moveLateral(float command, float speed, float dt);
     void startSector();
     void finishSector();
     void updateEquipment();

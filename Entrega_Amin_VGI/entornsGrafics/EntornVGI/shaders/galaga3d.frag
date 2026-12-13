@@ -43,8 +43,11 @@ void main() {
         float lowest = min(vertexColor.r,min(vertexColor.g,vertexColor.b));
         bool cockpit = vertexColor.b > 0.5 && vertexColor.g > vertexColor.b * 0.70 && localPosition.z > 0.08;
         bool engine = localPosition.y < -0.35 && vertexColor.r > vertexColor.g * 1.4 && vertexColor.g > vertexColor.b * 1.5;
-        painted = (highest-lowest > 0.16 && highest > 0.18 && !cockpit && !engine) ? 1.0 : 0.0;
-        float bands = localPosition.y * (skinPattern==8 ? 4.0 : 3.0) + abs(localPosition.x) * 1.7;
+        bool coloredPanel = highest - lowest > 0.16 && highest > 0.18;
+        if (coloredPanel && !cockpit && !engine) painted = 1.0;
+        float stripeFrequency = 3.0;
+        if (skinPattern == 8) stripeFrequency = 4.0;
+        float bands = localPosition.y * stripeFrequency + abs(localPosition.x) * 1.7;
         stripe = smoothstep(0.74,0.80,fract(bands + float(skinPattern) * 0.11));
         vec3 paint = mix(skinColor,skinAccent,stripe) * (0.67 + highest * 0.33);
         base = mix(base,paint * tint.rgb,painted * skinAmount);

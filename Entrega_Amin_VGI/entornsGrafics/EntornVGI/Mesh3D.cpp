@@ -18,16 +18,18 @@ using V2 = glm::vec2;
 using V3 = glm::vec3;
 using Color = glm::vec4;
 using Vertices = std::vector<MeshVertex>;
-const Color white(.94f, .96f, 1.f, 1.f);
+const Color white(0.94f, 0.96f, 1.0f, 1.0f);
 
 struct MeshMaterial {
     Color color = white;
-    V2 surface{1.f, 1.f};
+    V2 surface{1.0f, 1.0f};
 };
 
 std::map<std::string, MeshMaterial> readMaterials(const std::filesystem::path& path) {
     std::ifstream file(path);
-    if (!file) throw std::runtime_error("Falta el material " + path.filename().string());
+    if (!file) {
+        throw std::runtime_error("Falta el material " + path.filename().string());
+    }
     std::map<std::string, MeshMaterial> colors;
     std::string line, name;
     while (std::getline(file, line)) {
@@ -37,29 +39,37 @@ std::map<std::string, MeshMaterial> readMaterials(const std::filesystem::path& p
         row >> tag;
         if (tag == "newmtl") {
             std::getline(row >> std::ws, name);
-            if (name.empty()) throw std::runtime_error("Material sin nombre en " + path.filename().string());
+            if (name.empty()) {
+                throw std::runtime_error("Material sin nombre en " + path.filename().string());
+            }
             colors[name] = MeshMaterial{};
         } else if (tag == "Kd") {
-            Color color(1.f);
-            if (name.empty() || !(row >> color.r >> color.g >> color.b))
+            Color color(1.0f);
+            if (name.empty() || !(row >> color.r >> color.g >> color.b)) {
                 throw std::runtime_error("Color Kd invalido en " + path.filename().string());
-            for (int channel = 0; channel < 3; ++channel)
-                if (!std::isfinite(color[channel]) || color[channel] < 0 || color[channel] > 1)
+            }
+            for (int channel = 0; channel < 3; ++channel) {
+                if (!std::isfinite(color[channel]) || color[channel] < 0 || color[channel] > 1) {
                     throw std::runtime_error("Color Kd fuera de rango en " + path.filename().string());
+                }
+            }
             colors[name].color = color;
         } else if (tag == "Ks") {
             V3 specular;
-            if (name.empty() || !(row >> specular.x >> specular.y >> specular.z))
+            if (name.empty() || !(row >> specular.x >> specular.y >> specular.z)) {
                 throw std::runtime_error("Ks invalido en " + path.filename().string());
-            const float intensity = (specular.x + specular.y + specular.z) / 3.f;
-            if (!std::isfinite(intensity) || intensity < 0 || intensity > 1)
+            }
+            const float intensity = (specular.x + specular.y + specular.z) / 3.0f;
+            if (!std::isfinite(intensity) || intensity < 0 || intensity > 1) {
                 throw std::runtime_error("Ks fuera de rango.");
-            colors[name].surface.x = intensity / .16f;
+            }
+            colors[name].surface.x = intensity / 0.16f;
         } else if (tag == "Ns") {
             float shininess = 0;
-            if (name.empty() || !(row >> shininess) || !std::isfinite(shininess) || shininess < 0)
+            if (name.empty() || !(row >> shininess) || !std::isfinite(shininess) || shininess < 0) {
                 throw std::runtime_error("Ns invalido en " + path.filename().string());
-            colors[name].surface.y = std::clamp(shininess, 1.f, 128.f) / 32.f;
+            }
+            colors[name].surface.y = std::clamp(shininess, 1.0f, 128.0f) / 32.0f;
         }
     }
     return colors;
@@ -67,16 +77,23 @@ std::map<std::string, MeshMaterial> readMaterials(const std::filesystem::path& p
 
 // OBJ indices are one-based; negative indices refer to the last defined entries.
 std::size_t objIndex(int index, std::size_t count) {
-    const auto resolved = index > 0 ? static_cast<long long>(index) - 1
-                                  : static_cast<long long>(count) + index;
-    if (index == 0 || resolved < 0 || static_cast<std::size_t>(resolved) >= count)
+    long long resolved;
+    if (index > 0) {
+        resolved = static_cast<long long>(index) - 1;
+    } else {
+        resolved = static_cast<long long>(count) + index;
+    }
+    if (index == 0 || resolved < 0 || static_cast<std::size_t>(resolved) >= count) {
         throw std::runtime_error("Indice OBJ fuera de rango.");
+    }
     return static_cast<std::size_t>(resolved);
 }
 
 Vertices readObj(const std::filesystem::path& path) {
     std::ifstream file(path);
-    if (!file) throw std::runtime_error("Falta la malla " + path.filename().string());
+    if (!file) {
+        throw std::runtime_error("Falta la malla " + path.filename().string());
+    }
     std::vector<V3> positions, normals;
     std::vector<V2> coordinates;
     std::map<std::string, MeshMaterial> materials;
@@ -94,12 +111,14 @@ Vertices readObj(const std::filesystem::path& path) {
             row >> tag;
             if (tag == "v" || tag == "vn") {
                 V3 value;
-                if (!(row >> value.x >> value.y >> value.z))
+                if (!(row >> value.x >> value.y >> value.z)) {
                     throw std::runtime_error("Se necesitan tres coordenadas.");
+                }
                 if (tag == "vn") {
                     const float length = glm::length(value);
-                    if (!std::isfinite(length) || length < 1e-8f)
+                    if (!std::isfinite(length) || length < 1e-8f) {
                         throw std::runtime_error("Normal OBJ degenerada.");
+                    }
                     normals.push_back(value / length);
                 } else {
                     positions.push_back(value);
@@ -107,50 +126,59 @@ Vertices readObj(const std::filesystem::path& path) {
             } else if (tag == "o") {
                 std::string object;
                 row >> object;
-                wingPart = object.rfind("jefe_acorazado_Acorazado_",0)==0 ||
-                           object.rfind("jefe_acorazado_Placa_superior_",0)==0 ||
-                           object.rfind("jefe_acorazado_Canon_",0)==0;
+                wingPart = object.rfind("jefe_acorazado_Acorazado_", 0) == 0 ||
+                           object.rfind("jefe_acorazado_Placa_superior_", 0) == 0 ||
+                           object.rfind("jefe_acorazado_Canon_", 0) == 0;
             } else if (tag == "vt") {
                 V2 uv;
-                if (!(row >> uv.x >> uv.y)) throw std::runtime_error("UV incompletas.");
+                if (!(row >> uv.x >> uv.y)) {
+                    throw std::runtime_error("UV incompletas.");
+                }
                 coordinates.push_back(uv);
             } else if (tag == "mtllib") {
                 std::string name;
                 std::getline(row >> std::ws, name);
                 const std::filesystem::path materialFile(name);
-                if (name.empty() || materialFile.has_parent_path())
+                if (name.empty() || materialFile.has_parent_path()) {
                     throw std::runtime_error("El MTL debe estar junto al OBJ.");
+                }
                 const auto loaded = readMaterials(path.parent_path() / materialFile);
                 materials.insert(loaded.begin(), loaded.end());
             } else if (tag == "usemtl") {
                 std::string name;
                 std::getline(row >> std::ws, name);
                 const auto found = materials.find(name);
-                if (found == materials.end()) throw std::runtime_error("Material desconocido " + name);
+                if (found == materials.end()) {
+                    throw std::runtime_error("Material desconocido " + name);
+                }
                 material = found->second;
             } else if (tag == "f") {
                 for (int corner = 0; corner < 3; ++corner) {
                     std::string faceVertex;
-                    if (!(row >> faceVertex)) throw std::runtime_error("Cara OBJ incompleta.");
+                    if (!(row >> faceVertex)) {
+                        throw std::runtime_error("Cara OBJ incompleta.");
+                    }
                     std::istringstream indices(faceVertex);
                     int position = 0, uv = 0, normal = 0;
                     char firstSlash = 0, secondSlash = 0;
                     if (!(indices >> position >> firstSlash >> uv >> secondSlash >> normal) ||
-                        firstSlash != '/' || secondSlash != '/' || indices.peek() != EOF)
+                        firstSlash != '/' || secondSlash != '/' || indices.peek() != EOF) {
                         throw std::runtime_error("Exporta cada vertice como posicion/UV/normal.");
+                    }
                     const auto& point = positions.at(objIndex(position, positions.size()));
-                    vertices.push_back({point,
-                                        normals.at(objIndex(normal, normals.size())),
-                                        coordinates.at(objIndex(uv, coordinates.size())), material.color, material.surface,
-                                        wingPart ? std::copysign(1.f,point.x) : 0.f});
+                    vertices.push_back({point, normals.at(objIndex(normal, normals.size())),
+                                        coordinates.at(objIndex(uv, coordinates.size())), material.color,
+                                        material.surface, wingPart ? std::copysign(1.0f, point.x) : 0.0f});
                 }
                 std::string extra;
-                if (row >> extra && extra.front() != '#')
+                if (row >> extra && extra.front() != '#') {
                     throw std::runtime_error("Triangula las caras antes de exportar el OBJ.");
+                }
             }
         }
     } catch (const std::exception& error) {
-        throw std::runtime_error(path.filename().string() + " linea " + std::to_string(lineNumber) + ": " + error.what());
+        throw std::runtime_error(path.filename().string() + " linea " + std::to_string(lineNumber) + ": " +
+                                 error.what());
     }
     return vertices;
 }
@@ -158,9 +186,13 @@ Vertices readObj(const std::filesystem::path& path) {
 void triangle(Vertices& out, V3 a, V3 b, V3 c, Color color) {
     V3 n = glm::cross(b - a, c - a);
     const float length = glm::length(n);
-    if (length < 1e-8f) return;
+    if (length < 1e-8f) {
+        return;
+    }
     n /= length;
-    for (V3 p : {a, b, c}) out.push_back({p, n, V2(p.x + .5f, p.y + .5f), color});
+    for (V3 p : {a, b, c}) {
+        out.push_back({p, n, V2(p.x + 0.5f, p.y + 0.5f), color});
+    }
 }
 
 void quad(Vertices& out, V3 a, V3 b, V3 c, V3 d, Color color) {
@@ -170,20 +202,23 @@ void quad(Vertices& out, V3 a, V3 b, V3 c, V3 d, Color color) {
 
 // A closed convex hull with a raised inset face, bevel and underside.
 // All polygons below are convex; use separate pieces for concave silhouettes.
-void hull(Vertices& out, std::vector<V2> polygon, float bottom, float top,
-          Color color, float inset = .78f) {
-    if (polygon.size() < 3) return;
+void hull(Vertices& out, std::vector<V2> polygon, float bottom, float top, Color color, float inset = 0.78f) {
+    if (polygon.size() < 3) {
+        return;
+    }
     float area = 0;
-    V2 center(0.f);
+    V2 center(0.0f);
     for (std::size_t i = 0; i < polygon.size(); ++i) {
         const V2 a = polygon[i], b = polygon[(i + 1) % polygon.size()];
         area += a.x * b.y - b.x * a.y;
         center += a;
     }
-    if (area < 0) std::reverse(polygon.begin(), polygon.end());
+    if (area < 0) {
+        std::reverse(polygon.begin(), polygon.end());
+    }
     center /= static_cast<float>(polygon.size());
-    const float shoulder = bottom + (top - bottom) * .35f;
-    const Color edge(color.r * .82f, color.g * .82f, color.b * .82f, color.a);
+    const float shoulder = bottom + (top - bottom) * 0.35f;
+    const Color edge(color.r * 0.82f, color.g * 0.82f, color.b * 0.82f, color.a);
     for (std::size_t i = 0; i < polygon.size(); ++i) {
         const V2 a = polygon[i], b = polygon[(i + 1) % polygon.size()];
         const V2 ai = center + (a - center) * inset, bi = center + (b - center) * inset;
@@ -196,32 +231,38 @@ void hull(Vertices& out, std::vector<V2> polygon, float bottom, float top,
 
 void box(Vertices& out, V3 center, V3 half, Color color) {
     const V3 a = center - half, b = center + half;
-    quad(out, {a.x,a.y,b.z}, {b.x,a.y,b.z}, {b.x,b.y,b.z}, {a.x,b.y,b.z}, color);
-    quad(out, {b.x,a.y,a.z}, {a.x,a.y,a.z}, {a.x,b.y,a.z}, {b.x,b.y,a.z}, color);
-    quad(out, {b.x,a.y,b.z}, {b.x,a.y,a.z}, {b.x,b.y,a.z}, {b.x,b.y,b.z}, color);
-    quad(out, {a.x,a.y,a.z}, {a.x,a.y,b.z}, {a.x,b.y,b.z}, {a.x,b.y,a.z}, color);
-    quad(out, {a.x,b.y,b.z}, {b.x,b.y,b.z}, {b.x,b.y,a.z}, {a.x,b.y,a.z}, color);
-    quad(out, {a.x,a.y,a.z}, {b.x,a.y,a.z}, {b.x,a.y,b.z}, {a.x,a.y,b.z}, color);
+    quad(out, {a.x, a.y, b.z}, {b.x, a.y, b.z}, {b.x, b.y, b.z}, {a.x, b.y, b.z}, color);
+    quad(out, {b.x, a.y, a.z}, {a.x, a.y, a.z}, {a.x, b.y, a.z}, {b.x, b.y, a.z}, color);
+    quad(out, {b.x, a.y, b.z}, {b.x, a.y, a.z}, {b.x, b.y, a.z}, {b.x, b.y, b.z}, color);
+    quad(out, {a.x, a.y, a.z}, {a.x, a.y, b.z}, {a.x, b.y, b.z}, {a.x, b.y, a.z}, color);
+    quad(out, {a.x, b.y, b.z}, {b.x, b.y, b.z}, {b.x, b.y, a.z}, {a.x, b.y, a.z}, color);
+    quad(out, {a.x, a.y, a.z}, {b.x, a.y, a.z}, {b.x, a.y, b.z}, {a.x, a.y, b.z}, color);
 }
 
 Vertices projectile(bool hostile) {
     Vertices out;
-    const Color color = hostile ? Color(1.f,.22f,.08f,1.f) : Color(.25f,.85f,1.f,1.f);
-    hull(out, {{0.f,.25f}, {-.045f,.14f}, {-.045f,-.21f}, {0.f,-.25f},
-               {.045f,-.21f}, {.045f,.14f}}, -.04f, .04f, color, .7f);
-    box(out, {0.f,0.f,.043f}, {.016f,.17f,.012f}, white);
+    const Color color = hostile ? Color(1.0f, 0.22f, 0.08f, 1.0f) : Color(0.25f, 0.85f, 1.0f, 1.0f);
+    hull(out,
+         {{0.0f, 0.25f},
+          {-0.045f, 0.14f},
+          {-0.045f, -0.21f},
+          {0.0f, -0.25f},
+          {0.045f, -0.21f},
+          {0.045f, 0.14f}},
+         -0.04f, 0.04f, color, 0.7f);
+    box(out, {0.0f, 0.0f, 0.043f}, {0.016f, 0.17f, 0.012f}, white);
     return out;
 }
 
 Vertices starField() {
     Vertices out;
     std::mt19937 random(4301);
-    std::uniform_real_distribution<float> lateral(-115.f,115.f), depth(45.f,210.f),
-        height(-65.f,85.f), brightness(.2f,.85f), size(.025f,.085f);
+    std::uniform_real_distribution<float> lateral(-115.0f, 115.0f), depth(45.0f, 210.0f),
+        height(-65.0f, 85.0f), brightness(0.2f, 0.85f), size(0.025f, 0.085f);
     for (int index = 0; index < 300; ++index) {
-        const V3 centre(lateral(random),depth(random),height(random));
+        const V3 centre(lateral(random), depth(random), height(random));
         const float light = brightness(random);
-        box(out,centre,V3(size(random)),Color(light*.85f,light*.92f,light,1.f));
+        box(out, centre, V3(size(random)), Color(light * 0.85f, light * 0.92f, light, 1.0f));
     }
     return out;
 }
@@ -230,31 +271,45 @@ Vertices starField() {
 void Mesh3D::upload(const std::vector<MeshVertex>& vertices) {
     static_assert(std::is_standard_layout<MeshVertex>::value, "Vertex offsets must be stable");
     if (vertices.empty() || vertices.size() % 3 != 0 ||
-        vertices.size() > static_cast<std::size_t>((std::numeric_limits<GLsizei>::max)()))
+        vertices.size() > static_cast<std::size_t>((std::numeric_limits<GLsizei>::max)())) {
         throw std::runtime_error("Malla 3D sin triangulos validos.");
+    }
     for (const MeshVertex& v : vertices) {
-        for (int k = 0; k < 3; ++k)
-            if (!std::isfinite(v.position[k]) || !std::isfinite(v.normal[k]))
+        for (int k = 0; k < 3; ++k) {
+            if (!std::isfinite(v.position[k]) || !std::isfinite(v.normal[k])) {
                 throw std::runtime_error("La malla 3D contiene valores no finitos.");
-        if (glm::dot(v.normal,v.normal) < .9f)
+            }
+        }
+        if (glm::dot(v.normal, v.normal) < 0.9f) {
             throw std::runtime_error("La malla 3D contiene una normal degenerada.");
-        for (int k = 0; k < 2; ++k)
-            if (!std::isfinite(v.uv[k]) || !std::isfinite(v.surface[k])) throw std::runtime_error("La malla tiene UV o material no finitos.");
-        for (int k = 0; k < 4; ++k)
-            if (!std::isfinite(v.color[k])) throw std::runtime_error("La malla tiene un color no finito.");
+        }
+        for (int k = 0; k < 2; ++k) {
+            if (!std::isfinite(v.uv[k]) || !std::isfinite(v.surface[k])) {
+                throw std::runtime_error("La malla tiene UV o material no finitos.");
+            }
+        }
+        for (int k = 0; k < 4; ++k) {
+            if (!std::isfinite(v.color[k])) {
+                throw std::runtime_error("La malla tiene un color no finito.");
+            }
+        }
     }
     // Reuse identical complete vertices through an EBO. Normals, material seams
     // and UV seams remain distinct, so indexing does not change the surfaces.
     Vertices unique;
     std::vector<unsigned int> indices;
-    std::map<std::array<float,15>,unsigned int> lookup;
-    unique.reserve(vertices.size());indices.reserve(vertices.size());
-    for(const auto& vertex:vertices){
-        const std::array<float,15> key{vertex.position.x,vertex.position.y,vertex.position.z,
-            vertex.normal.x,vertex.normal.y,vertex.normal.z,vertex.uv.x,vertex.uv.y,
-            vertex.color.r,vertex.color.g,vertex.color.b,vertex.color.a,vertex.surface.x,vertex.surface.y,vertex.wingSide};
-        auto found=lookup.emplace(key,static_cast<unsigned int>(unique.size()));
-        if(found.second)unique.push_back(vertex);
+    std::map<std::array<float, 15>, unsigned int> lookup;
+    unique.reserve(vertices.size());
+    indices.reserve(vertices.size());
+    for (const auto& vertex : vertices) {
+        const std::array<float, 15> key{
+            vertex.position.x, vertex.position.y, vertex.position.z, vertex.normal.x,  vertex.normal.y,
+            vertex.normal.z,   vertex.uv.x,       vertex.uv.y,       vertex.color.r,   vertex.color.g,
+            vertex.color.b,    vertex.color.a,    vertex.surface.x,  vertex.surface.y, vertex.wingSide};
+        auto found = lookup.emplace(key, static_cast<unsigned int>(unique.size()));
+        if (found.second) {
+            unique.push_back(vertex);
+        }
         indices.push_back(found.first->second);
     }
     release();
@@ -263,36 +318,37 @@ void Mesh3D::upload(const std::vector<MeshVertex>& vertices) {
     glGenBuffers(1, &ebo);
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(unique.size() * sizeof(MeshVertex)),
-                 unique.data(), GL_STATIC_DRAW);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER,static_cast<GLsizeiptr>(indices.size()*sizeof(unsigned int)),indices.data(),GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(unique.size() * sizeof(MeshVertex)), unique.data(),
+                 GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(indices.size() * sizeof(unsigned int)),
+                 indices.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
-                          reinterpret_cast<void*>(offsetof(MeshVertex,position)));
+                          reinterpret_cast<void*>(offsetof(MeshVertex, position)));
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
-                          reinterpret_cast<void*>(offsetof(MeshVertex,normal)));
+                          reinterpret_cast<void*>(offsetof(MeshVertex, normal)));
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
-                          reinterpret_cast<void*>(offsetof(MeshVertex,uv)));
+                          reinterpret_cast<void*>(offsetof(MeshVertex, uv)));
     glEnableVertexAttribArray(3);
     glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
-                          reinterpret_cast<void*>(offsetof(MeshVertex,color)));
+                          reinterpret_cast<void*>(offsetof(MeshVertex, color)));
     glEnableVertexAttribArray(4);
     glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
-                          reinterpret_cast<void*>(offsetof(MeshVertex,surface)));
+                          reinterpret_cast<void*>(offsetof(MeshVertex, surface)));
     glEnableVertexAttribArray(5);
     glVertexAttribPointer(5, 1, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
-                          reinterpret_cast<void*>(offsetof(MeshVertex,wingSide)));
+                          reinterpret_cast<void*>(offsetof(MeshVertex, wingSide)));
     glBindVertexArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER,0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
     if (!vao || !vbo || !ebo || glGetError() != GL_NO_ERROR) {
         release();
         throw std::runtime_error("No se ha podido cargar una malla 3D en VAO/VBO.");
     }
     count = vertices.size();
-    storedVertices=unique.size();
+    storedVertices = unique.size();
     lower = upper = vertices.front().position;
     for (const auto& vertex : vertices) {
         lower = glm::min(lower, vertex.position);
@@ -305,14 +361,18 @@ void Mesh3D::loadObj(const std::filesystem::path& path) {
 }
 
 void Mesh3D::draw() const {
-    if (!valid()) return;
+    if (!valid()) {
+        return;
+    }
     glBindVertexArray(vao);
-    glDrawElements(GL_TRIANGLES,static_cast<GLsizei>(count),GL_UNSIGNED_INT,nullptr);
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(count), GL_UNSIGNED_INT, nullptr);
 }
 
 bool Mesh3D::verifyGpu() const {
-    if (!valid() || !glIsVertexArray || !glIsBuffer ||
-        glIsVertexArray(vao) != GL_TRUE || glIsBuffer(vbo) != GL_TRUE || glIsBuffer(ebo) != GL_TRUE) return false;
+    if (!valid() || !glIsVertexArray || !glIsBuffer || glIsVertexArray(vao) != GL_TRUE ||
+        glIsBuffer(vbo) != GL_TRUE || glIsBuffer(ebo) != GL_TRUE) {
+        return false;
+    }
 
     GLint previousVao = 0, previousBuffer = 0;
     glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &previousVao);
@@ -323,18 +383,18 @@ bool Mesh3D::verifyGpu() const {
     GLint bytes = 0, usage = 0;
     glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &bytes);
     glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_USAGE, &usage);
-    bool correct = bytes > 0 && static_cast<std::size_t>(bytes) == storedVertices * sizeof(MeshVertex)
-                   && usage == GL_STATIC_DRAW;
-    GLint indexBinding=0,indexBytes=0,indexUsage=0;
-    glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&indexBinding);
-    glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER,GL_BUFFER_SIZE,&indexBytes);
-    glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER,GL_BUFFER_USAGE,&indexUsage);
-    correct &= static_cast<unsigned int>(indexBinding)==ebo && indexUsage==GL_STATIC_DRAW &&
-        static_cast<std::size_t>(indexBytes)==count*sizeof(unsigned int);
+    bool correct = bytes > 0 && static_cast<std::size_t>(bytes) == storedVertices * sizeof(MeshVertex) &&
+                   usage == GL_STATIC_DRAW;
+    GLint indexBinding = 0, indexBytes = 0, indexUsage = 0;
+    glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &indexBinding);
+    glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE, &indexBytes);
+    glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_USAGE, &indexUsage);
+    correct &= static_cast<unsigned int>(indexBinding) == ebo && indexUsage == GL_STATIC_DRAW &&
+               static_cast<std::size_t>(indexBytes) == count * sizeof(unsigned int);
     const GLint sizes[] = {3, 3, 2, 4, 2, 1};
     const std::size_t offsets[] = {offsetof(MeshVertex, position), offsetof(MeshVertex, normal),
-                                  offsetof(MeshVertex, uv), offsetof(MeshVertex, color), offsetof(MeshVertex, surface),
-                                  offsetof(MeshVertex, wingSide)};
+                                   offsetof(MeshVertex, uv),       offsetof(MeshVertex, color),
+                                   offsetof(MeshVertex, surface),  offsetof(MeshVertex, wingSide)};
     for (GLuint index = 0; index < std::size(sizes); ++index) {
         GLint enabled = 0, size = 0, type = 0, binding = 0, stride = 0, normalized = 0;
         void* offset = nullptr;
@@ -346,9 +406,10 @@ bool Mesh3D::verifyGpu() const {
         glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_NORMALIZED, &normalized);
         glGetVertexAttribPointerv(index, GL_VERTEX_ATTRIB_ARRAY_POINTER, &offset);
         if (enabled != GL_TRUE || size != sizes[index] || type != GL_FLOAT ||
-            static_cast<GLuint>(binding) != vbo || stride != sizeof(MeshVertex) ||
-            normalized != GL_FALSE || reinterpret_cast<std::size_t>(offset) != offsets[index])
+            static_cast<GLuint>(binding) != vbo || stride != sizeof(MeshVertex) || normalized != GL_FALSE ||
+            reinterpret_cast<std::size_t>(offset) != offsets[index]) {
             correct = false;
+        }
     }
 
     glBindVertexArray(static_cast<GLuint>(previousVao));
@@ -358,16 +419,24 @@ bool Mesh3D::verifyGpu() const {
 }
 
 void Mesh3D::release() {
-    if (vao) glDeleteVertexArrays(1, &vao);
-    if (vbo) glDeleteBuffers(1, &vbo);
-    if (ebo) glDeleteBuffers(1, &ebo);
+    if (vao) {
+        glDeleteVertexArrays(1, &vao);
+    }
+    if (vbo) {
+        glDeleteBuffers(1, &vbo);
+    }
+    if (ebo) {
+        glDeleteBuffers(1, &ebo);
+    }
     vao = vbo = ebo = 0;
     count = storedVertices = 0;
-    lower = upper = V3(0.f);
+    lower = upper = V3(0.0f);
 }
 
 void ModelLibrary::initialize(const std::filesystem::path& folder) {
-    if (uploads == MeshCount) return;
+    if (uploads == MeshCount) {
+        return;
+    }
     release();
     try {
         auto upload = [this](Mesh3D& mesh, const Vertices& vertices) {
@@ -378,23 +447,23 @@ void ModelLibrary::initialize(const std::filesystem::path& folder) {
             mesh.loadObj(folder / filename);
             ++uploads;
         };
-        load(ships[0],L"nave_flecha.obj");
-        load(ships[1],L"nave_delta.obj");
-        load(ships[2],L"nave_doble_motor.obj");
-        load(enemies[0],L"enemigo_abeja.obj");
-        load(enemies[1],L"enemigo_escarabajo.obj");
-        load(enemies[2],L"jefe_acorazado.obj");
-        load(distantEnemies[0],L"enemigo_abeja_lod.obj");
-        load(distantEnemies[1],L"enemigo_escarabajo_lod.obj");
-        load(scenery,L"escenario_orbital.obj");
-        load(asteroid,L"obstaculo_asteroide.obj");
-        load(cockpit,L"cockpit_marco.obj");
-        upload(stars,starField());
-        upload(shot,projectile(false));
-        upload(enemyShot,projectile(true));
+        load(ships[0], L"nave_flecha.obj");
+        load(ships[1], L"nave_delta.obj");
+        load(ships[2], L"nave_doble_motor.obj");
+        load(enemies[0], L"enemigo_abeja.obj");
+        load(enemies[1], L"enemigo_escarabajo.obj");
+        load(enemies[2], L"jefe_acorazado.obj");
+        load(distantEnemies[0], L"enemigo_abeja_lod.obj");
+        load(distantEnemies[1], L"enemigo_escarabajo_lod.obj");
+        load(scenery, L"escenario_orbital.obj");
+        load(asteroid, L"obstaculo_asteroide.obj");
+        load(cockpit, L"cockpit_marco.obj");
+        upload(stars, starField());
+        upload(shot, projectile(false));
+        upload(enemyShot, projectile(true));
         Vertices cube;
-        box(cube,V3(0.f),V3(.5f),white);
-        upload(particle,cube);
+        box(cube, V3(0.0f), V3(0.5f), white);
+        upload(particle, cube);
     } catch (...) {
         release();
         throw;
@@ -402,9 +471,15 @@ void ModelLibrary::initialize(const std::filesystem::path& folder) {
 }
 
 void ModelLibrary::release() {
-    for (auto& mesh : ships) mesh.release();
-    for (auto& mesh : enemies) mesh.release();
-    for (auto& mesh : distantEnemies) mesh.release();
+    for (auto& mesh : ships) {
+        mesh.release();
+    }
+    for (auto& mesh : enemies) {
+        mesh.release();
+    }
+    for (auto& mesh : distantEnemies) {
+        mesh.release();
+    }
     scenery.release();
     asteroid.release();
     cockpit.release();
@@ -418,26 +493,59 @@ void ModelLibrary::release() {
 bool ModelLibrary::verifyGpu() const {
     bool correct = uploads == MeshCount;
     // Check every mesh even if an earlier one fails, including its GL errors.
-    for (const auto& mesh : ships) if (!mesh.verifyGpu()) correct = false;
-    for (const auto& mesh : enemies) if (!mesh.verifyGpu()) correct = false;
-    for (const auto& mesh : distantEnemies) if (!mesh.verifyGpu()) correct = false;
-    if (!scenery.verifyGpu()) correct = false;
-    if (!asteroid.verifyGpu()) correct = false;
-    if (!cockpit.verifyGpu()) correct = false;
-    if (!stars.verifyGpu()) correct = false;
-    if (!shot.verifyGpu()) correct = false;
-    if (!enemyShot.verifyGpu()) correct = false;
-    if (!particle.verifyGpu()) correct = false;
+    for (const auto& mesh : ships) {
+        if (!mesh.verifyGpu()) {
+            correct = false;
+        }
+    }
+    for (const auto& mesh : enemies) {
+        if (!mesh.verifyGpu()) {
+            correct = false;
+        }
+    }
+    for (const auto& mesh : distantEnemies) {
+        if (!mesh.verifyGpu()) {
+            correct = false;
+        }
+    }
+    if (!scenery.verifyGpu()) {
+        correct = false;
+    }
+    if (!asteroid.verifyGpu()) {
+        correct = false;
+    }
+    if (!cockpit.verifyGpu()) {
+        correct = false;
+    }
+    if (!stars.verifyGpu()) {
+        correct = false;
+    }
+    if (!shot.verifyGpu()) {
+        correct = false;
+    }
+    if (!enemyShot.verifyGpu()) {
+        correct = false;
+    }
+    if (!particle.verifyGpu()) {
+        correct = false;
+    }
     const GLenum error = glGetError();
     return correct && error == GL_NO_ERROR;
 }
 
 std::size_t ModelLibrary::vertexCount() const {
-    std::size_t total = shot.vertexCount() + enemyShot.vertexCount() + particle.vertexCount() + scenery.vertexCount()
-                        + asteroid.vertexCount() + cockpit.vertexCount() + stars.vertexCount();
-    for (const auto& mesh : ships) total += mesh.vertexCount();
-    for (const auto& mesh : enemies) total += mesh.vertexCount();
-    for (const auto& mesh : distantEnemies) total += mesh.vertexCount();
+    std::size_t total = shot.vertexCount() + enemyShot.vertexCount() + particle.vertexCount() +
+                        scenery.vertexCount() + asteroid.vertexCount() + cockpit.vertexCount() +
+                        stars.vertexCount();
+    for (const auto& mesh : ships) {
+        total += mesh.vertexCount();
+    }
+    for (const auto& mesh : enemies) {
+        total += mesh.vertexCount();
+    }
+    for (const auto& mesh : distantEnemies) {
+        total += mesh.vertexCount();
+    }
     return total;
 }
 }
