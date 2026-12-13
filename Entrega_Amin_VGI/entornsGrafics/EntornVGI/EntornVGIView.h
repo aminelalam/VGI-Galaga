@@ -9,6 +9,7 @@
 
 #include "MainFrm.h"
 #include "Game3D.h"
+#include "GameAudio.h"
 #include "Renderer3D.h"
 #include <array>
 #include <chrono>
@@ -44,13 +45,31 @@ protected: // Crear sólo a partir de serialización
 public:
     galaga::Game3D game;
     galaga::Renderer3D gameRenderer;
+    galaga::GameAudio gameAudio;
     bool demoMode = true, gameRendererReady = false;
     std::array<bool,256> gameKeys{};
     std::chrono::steady_clock::time_point gameClock = std::chrono::steady_clock::now();
     double gameAccumulator = 0;
     void ClearGameInput();
     void GameKeyDown(UINT key, UINT flags);
+    void GameKeyUp(UINT key, UINT flags);
+    void GameCommand(UINT key);
+    void SetGameVolume(int row, int level);
+    int draggingVolume = -1;
+    CPoint aimPointer{}, clickPointer{};
+    galaga::AimRay AimAtClientPoint(CPoint point);
+    bool pointerInside = false, pointerFiring = false, pendingClick = false;
+    void RefreshPointerAim();
+    afx_msg void OnMouseLeave();
+    afx_msg void OnCaptureChanged(CWnd* next);
+    galaga::Input ReadGameInput();
+    void EndVolumeDrag();
+    bool GamePointer(CPoint point, bool activate);
     void GameTick();
+    void SaveRogueProfile();
+    unsigned savedProfileRevision = 0;
+    int savedRogueRecord = 0;
+    bool profilePersistenceReady = false;
     bool VerifyDemoRendering();
     afx_msg void OnGameDemo();
     afx_msg void OnGameEnvironment();

@@ -453,6 +453,10 @@ void CMainFrame::OnSettingChange(UINT uFlags, LPCTSTR lpszSection)
 
 void CMainFrame::SetDemoLayout(bool demo)
 {
+    ShowPane(&m_wndMenuBar,!demo,FALSE,FALSE);
+    CMDITabInfo tabs;
+    tabs.m_bTabCloseButton=TRUE;
+    EnableMDITabbedGroups(!demo,tabs);
     ShowPane(&m_wndFileView,!demo,FALSE,FALSE);
     ShowPane(&m_wndClassView,!demo,FALSE,FALSE);
     ShowPane(&m_wndOutput,!demo,FALSE,FALSE);

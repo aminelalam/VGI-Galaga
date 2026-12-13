@@ -1,0 +1,27 @@
+newmtl Retro_blue
+Kd 0.231373 0.490196 0.866667
+Ka 0.37 0.37 0.37
+Ks 0.16 0.16 0.16
+Ns 8.00
+illum 2
+
+newmtl Retro_cockpit
+Kd 0.564706 0.815686 0.866667
+Ka 0.37 0.37 0.37
+Ks 0.16 0.16 0.16
+Ns 8.00
+illum 2
+
+newmtl Retro_engine
+Kd 0.913725 0.545098 0.243137
+Ka 0.37 0.37 0.37
+Ks 0.16 0.16 0.16
+Ns 8.00
+illum 2
+
+newmtl Retro_white
+Kd 0.952941 0.933333 0.858824
+Ka 0.37 0.37 0.37
+Ks 0.16 0.16 0.16
+Ns 8.00
+illum 2

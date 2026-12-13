@@ -36,6 +36,7 @@
 
 #include "EntornVGIDoc.h"
 #include "EntornVGIView.h"
+#include "RogueProfileStorage.h"
 #include "visualitzacio.h"	// Entorn VGI: Include funcions de projeció i il.luminació
 #include "escena.h"			// Entorn VGI: Include funcions d'objectes OpenGL
 //#include "fractals.h"		// Entorn VGI: FRACTALS. Include funcions fractals
@@ -66,6 +67,8 @@ BEGIN_MESSAGE_MAP(CEntornVGIView, CView)
 	ON_WM_LBUTTONDOWN()
 	ON_WM_LBUTTONUP()
 	ON_WM_MOUSEMOVE()
+    ON_WM_MOUSELEAVE()
+    ON_WM_CAPTURECHANGED()
 	ON_WM_MOUSEWHEEL()
 	ON_WM_PAINT()
 	ON_WM_RBUTTONDOWN()
@@ -627,6 +630,7 @@ void CEntornVGIView::OnEndPrinting(CDC* /*pDC*/, CPrintInfo* /*pInfo*/)
 
 void CEntornVGIView::OnContextMenu(CWnd* /* pWnd */, CPoint point)
 {
+    if (demoMode) return;
 #ifndef SHARED_HANDLERS
 	theApp.GetContextMenuManager()->ShowPopupMenu(IDR_POPUP_EDIT, point.x, point.y, this, TRUE);
 #endif
@@ -700,7 +704,14 @@ int CEntornVGIView::OnCreate(LPCREATESTRUCT lpCreateStruct)
     if(GLEW_VERSION_3_3)InitAPI();
     try {gameRenderer.initialize();gameRendererReady=true;trace << "Renderer ready" << std::endl;}
     catch(const std::exception& e) {CString message(e.what());AfxMessageBox(message);return -1;}
-    game.bestScore=AfxGetApp()->GetProfileInt(L"Game",L"BestScore",0);
+    if(CString(GetCommandLineW()).Find(L"/verify-render")<0) {
+        galaga::loadRogueProfile(game, galaga::rogueProfilePath());
+        profilePersistenceReady=true;
+        savedProfileRevision=game.profile.revision;
+        savedRogueRecord=game.bestScore;
+        gameAudio.setSettings(game.profile.audio);
+        gameAudio.initialize(galaga::Renderer2D::executableDirectory()/L"Recursos_Galaga3D"/L"audio");
+    }
     ClearGameInput();SetTimer(45003,16,nullptr);
     wglMakeCurrent(nullptr,nullptr);
     return 0;
@@ -839,11 +850,23 @@ void APIENTRY glDebugOutput(GLenum source, GLenum type, GLuint id, GLenum severi
 }
 
 
+void CEntornVGIView::SaveRogueProfile()
+{
+    if (!profilePersistenceReady) return;
+    if (savedProfileRevision == game.profile.revision && savedRogueRecord == game.bestScore) return;
+    try {
+        if (galaga::saveRogueProfile(game, galaga::rogueProfilePath())) {
+            savedProfileRevision = game.profile.revision;
+            savedRogueRecord = game.bestScore;
+        }
+    } catch (...) { /* Un fallo de guardado no debe cerrar la partida. */ }
+}
+
 void CEntornVGIView::OnDestroy()
 {
     KillTimer(45003);
-    if(CString(GetCommandLineW()).Find(L"/verify-render")<0)
-        AfxGetApp()->WriteProfileInt(L"Game",L"BestScore",std::max(game.bestScore,game.score));
+    gameAudio.release();
+    SaveRogueProfile();
     if(m_hRC) {
         wglMakeCurrent(m_pDC->GetSafeHdc(),m_hRC);
         gameRenderer.release();gameRendererReady=false;
@@ -865,6 +888,15 @@ void CEntornVGIView::OnSize(UINT nType, int cx, int cy)
 // Entorn VGI: MODIFICACIÓ ->Establim les mides de la finestra actual
 	w = cx;
 	h = cy;
+    if (demoMode && pointerInside) {
+        // Al redimensionar desde la izquierda o desde arriba cambia el origen cliente.
+        CPoint cursor;
+        if (::GetCursorPos(&cursor)) {
+            ScreenToClient(&cursor);
+            aimPointer = cursor;
+        }
+        RefreshPointerAim();
+    }
 }
 
 void CEntornVGIView::OnInitialUpdate()
@@ -897,6 +929,7 @@ void CEntornVGIView::OnPaint()
     if(demoMode) {
         if(gameRendererReady) {
             wglMakeCurrent(m_pDC->GetSafeHdc(),m_hRC);
+            RefreshPointerAim();
             gameRenderer.draw(game,w,h);
             SwapBuffers(m_pDC->GetSafeHdc());
             wglMakeCurrent(nullptr,nullptr);
@@ -1478,7 +1511,7 @@ void CEntornVGIView::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
 
 void CEntornVGIView::OnKeyUp(UINT nChar, UINT nRepCnt, UINT nFlags)
 {
-    if(demoMode){if(nChar<gameKeys.size())gameKeys[nChar]=false;return;}
+    if (demoMode) { GameKeyUp(nChar, nFlags); return; }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 
 	CView::OnKeyUp(nChar, nRepCnt, nFlags);
@@ -3269,6 +3302,11 @@ void CEntornVGIView::Teclat_RobotMB(UINT nChar, UINT nRepCnt)
 // OnLButtonDown: Funció que es crida quan s'apreta el botó esquerra del mouse.
 void CEntornVGIView::OnLButtonDown(UINT nFlags, CPoint point)
 {
+    if (demoMode) {
+        SetFocus();
+        GamePointer(point, true);
+        return;
+    }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 
 // Entorn VGI: Detectem en quina posició s'ha apretat el botó esquerra del
@@ -3288,6 +3326,12 @@ void CEntornVGIView::OnLButtonDown(UINT nFlags, CPoint point)
 // OnLButtonUp: Funció que es crida quan deixem d'apretar el botó esquerra del mouse.
 void CEntornVGIView::OnLButtonUp(UINT nFlags, CPoint point)
 {
+    if (demoMode) {
+        pointerFiring = false;
+        EndVolumeDrag();
+        if (GetCapture() == this) ReleaseCapture();
+        return;
+    }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 // Entorn VGI: Desactivem flag m_ButoEAvall quan deixem d'apretar botó esquerra del mouse.
 	m_ButoEAvall = false;
@@ -3322,6 +3366,7 @@ void CEntornVGIView::OnLButtonUp(UINT nFlags, CPoint point)
 // OnRButtonDown: Funció que es crida quan s'apreta el botó dret del mouse.
 void CEntornVGIView::OnRButtonDown(UINT nFlags, CPoint point)
 {
+    if (demoMode) return;
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 
 // Entorn VGI: Detectem en quina posició s'ha apretat el botó esquerra del
@@ -3336,6 +3381,7 @@ void CEntornVGIView::OnRButtonDown(UINT nFlags, CPoint point)
 // OnRButtonUp: Funció que es crida quan deixem d'apretar el botó dret del mouse.
 void CEntornVGIView::OnRButtonUp(UINT /* nFlags */, CPoint point)
 {
+    if (demoMode) return;
 // Entorn VGI: Desactivem flag m_ButoEAvall quan deixem d'apretar botó esquerra del mouse.
 	m_ButoDAvall = false;
 
@@ -3367,6 +3413,12 @@ void CEntornVGIView::OnRButtonUp(UINT /* nFlags */, CPoint point)
 //							 (coord. pantalla) quan el botó s'ha apretat.
 void CEntornVGIView::OnMouseMove(UINT nFlags, CPoint point)
 {
+    if (demoMode) {
+        const bool active = GamePointer(point, false);
+        ::SetCursor(active && game.phase == galaga::Phase::Playing ? nullptr :
+            ::LoadCursor(nullptr, active ? IDC_HAND : IDC_ARROW));
+        return;
+    }
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 	double modul = 0;
 	GLdouble vdir[3] = { 0.0, 0.0, 0.0 };
@@ -3629,6 +3681,7 @@ void CEntornVGIView::OnMouseMove(UINT nFlags, CPoint point)
 //							 (coord. pantalla) quan el botó s'ha apretat.
 BOOL CEntornVGIView::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
 {
+    if (demoMode) return TRUE;
 // TODO: Agregue aquí su código de controlador de mensajes o llame al valor predeterminado
 	double modul = 0;
 	GLdouble vdir[3] = { 0.0, 0.0, 0.0 };

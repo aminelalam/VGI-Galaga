@@ -1,0 +1,184 @@
+[
+  {
+    "file": "cockpit_marco.obj",
+    "triangles": 332,
+    "closed_parts": 9,
+    "min": [
+      -1.0349180698394775,
+      0.44065430760383606,
+      -0.699999988079071
+    ],
+    "max": [
+      1.0349180698394775,
+      1.649999976158142,
+      0.8461217284202576
+    ]
+  },
+  {
+    "file": "enemigo_abeja.obj",
+    "triangles": 3204,
+    "closed_parts": 22,
+    "min": [
+      -0.5799999833106995,
+      -0.5386475920677185,
+      -0.1599999964237213
+    ],
+    "max": [
+      0.5799999833106995,
+      0.47999998927116394,
+      0.20000000298023224
+    ]
+  },
+  {
+    "file": "enemigo_abeja_lod.obj",
+    "triangles": 932,
+    "closed_parts": 22,
+    "min": [
+      -0.5799999833106995,
+      -0.5386475920677185,
+      -0.1599999964237213
+    ],
+    "max": [
+      0.5799999833106995,
+      0.47999998927116394,
+      0.20000000298023224
+    ],
+    "lod_of": "enemigo_abeja.obj"
+  },
+  {
+    "file": "enemigo_escarabajo.obj",
+    "triangles": 3220,
+    "closed_parts": 20,
+    "min": [
+      -0.5799999833106995,
+      -0.5808709859848022,
+      -0.1599999964237213
+    ],
+    "max": [
+      0.5799999833106995,
+      0.47999998927116394,
+      0.20000000298023224
+    ]
+  },
+  {
+    "file": "enemigo_escarabajo_lod.obj",
+    "triangles": 924,
+    "closed_parts": 20,
+    "min": [
+      -0.5799999833106995,
+      -0.5808709859848022,
+      -0.1599999964237213
+    ],
+    "max": [
+      0.5799999833106995,
+      0.47999998927116394,
+      0.20000000298023224
+    ],
+    "lod_of": "enemigo_escarabajo.obj"
+  },
+  {
+    "file": "escenario_orbital.obj",
+    "triangles": 7936,
+    "closed_parts": 23,
+    "min": [
+      -46.999996185302734,
+      2.1971163749694824,
+      -11.20338249206543
+    ],
+    "max": [
+      31.42190933227539,
+      96.0,
+      39.0
+    ]
+  },
+  {
+    "file": "jefe_acorazado.obj",
+    "triangles": 4568,
+    "closed_parts": 27,
+    "min": [
+      -1.340000033378601,
+      -0.9727713465690613,
+      -0.3100000023841858
+    ],
+    "max": [
+      1.340000033378601,
+      0.75,
+      0.4099999964237213
+    ]
+  },
+  {
+    "file": "nave_delta.obj",
+    "triangles": 94,
+    "closed_parts": 7,
+    "min": [
+      -0.637499988079071,
+      -0.6299999952316284,
+      -0.15000000596046448
+    ],
+    "max": [
+      0.637499988079071,
+      0.6299999952316284,
+      0.29249998927116394
+    ],
+    "source_blend": "../blender/Naves_2D_fuente.blend",
+    "source_scene": "nave_delta",
+    "uniform_scale": 0.75,
+    "export_script": "../scripts/exportar_naves_2d.py",
+    "provenance": "procedencia_naves_2d.json"
+  },
+  {
+    "file": "nave_doble_motor.obj",
+    "triangles": 114,
+    "closed_parts": 7,
+    "min": [
+      -0.5699999928474426,
+      -0.5737500190734863,
+      -0.17249999940395355
+    ],
+    "max": [
+      0.5699999928474426,
+      0.5737500190734863,
+      0.29249998927116394
+    ],
+    "source_blend": "../blender/Naves_2D_fuente.blend",
+    "source_scene": "nave_doble_motor",
+    "uniform_scale": 0.75,
+    "export_script": "../scripts/exportar_naves_2d.py",
+    "provenance": "procedencia_naves_2d.json"
+  },
+  {
+    "file": "nave_flecha.obj",
+    "triangles": 92,
+    "closed_parts": 6,
+    "min": [
+      -0.637499988079071,
+      -0.6299999952316284,
+      -0.1274999976158142
+    ],
+    "max": [
+      0.637499988079071,
+      0.6299998760223389,
+      0.2775000035762787
+    ],
+    "source_blend": "../blender/Naves_2D_fuente.blend",
+    "source_scene": "nave_flecha",
+    "uniform_scale": 0.75,
+    "export_script": "../scripts/exportar_naves_2d.py",
+    "provenance": "procedencia_naves_2d.json"
+  },
+  {
+    "file": "obstaculo_asteroide.obj",
+    "triangles": 80,
+    "closed_parts": 1,
+    "min": [
+      -0.8793253898620605,
+      -0.7445517778396606,
+      -0.9291279315948486
+    ],
+    "max": [
+      0.8462159633636475,
+      1.0158494710922241,
+      0.736346960067749
+    ]
+  }
+]

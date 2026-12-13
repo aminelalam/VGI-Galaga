@@ -25,6 +25,8 @@ public:
 public:
 	virtual BOOL InitInstance();
 	virtual int ExitInstance();
+    BOOL LoadState(LPCTSTR section, CFrameImpl* frame) override;
+    BOOL SaveState(LPCTSTR section, CFrameImpl* frame) override;
 
 // Implementación
 	UINT  m_nAppLook;
@@ -35,7 +37,13 @@ public:
 	virtual void SaveCustomState();
 
 	afx_msg void OnAppAbout();
+    afx_msg void OnSingleFileNew();
+    afx_msg void OnSingleFileOpen();
 	DECLARE_MESSAGE_MAP()
+private:
+    HANDLE singleInstanceMutex = nullptr;
+    bool oleInitialized = false;
+    bool ActivateExistingDocument();
 };
 
 extern CEntornVGIApp theApp;
