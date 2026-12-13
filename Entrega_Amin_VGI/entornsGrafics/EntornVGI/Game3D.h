@@ -164,7 +164,7 @@ class Game3D {
     bool combatCockpit = false;
     bool cockpitView() const { return stage == Stage::Evasion || combatCockpit; }
     bool sightAim() const { return pointerAim.active || (combatCockpit && stage != Stage::Evasion); }
-    Vec2 orbitVelocity{}; // Velocidad angular en los ejes locales del piloto (rad/s).
+    Vec2 orbitVelocity{}; // Giro local en rad/s. Al soltar las flechas se conserva.
     bool orbitalFight() const { return rogueMode && stage == Stage::Boss && !enemies.empty(); }
     bool formationOrbit() const { return rogueMode && stage == Stage::Combat && !enemies.empty(); }
     bool usesOrbit() const { return orbitalFight() || formationOrbit(); }
@@ -275,6 +275,7 @@ class Game3D {
     Phase panelReturn = Phase::Menu;
     Phase hangarReturn = Phase::Menu;
     float lateralBrakePause = 0.0f;
+    Vec2 orbitBrakePause{}; // Margen para soltar cada flecha tras frenar ese eje.
     float moveLateral(float command, float speed, float dt);
     void startSector();
     void finishSector();

@@ -270,27 +270,54 @@ void checkFlightDynamics() {
                 game.update(turn, dt);
             }
             ramp &= std::abs(game.orbitVelocity.y - Game3D::OrbitTurnSpeed) < 1e-5f;
-            auto reversing = game;
+            // Al soltar, la nave completa medio segundo más a velocidad constante.
+            for (int i = 0; i < rate / 2; ++i) {
+                game.update({}, dt);
+            }
+            auto expected = initial;
+            expected.turn(0, Game3D::OrbitTurnSpeed * (1.0f - 0.25f / 2.0f));
+            ramp &= std::abs(game.orbitVelocity.y - Game3D::OrbitTurnSpeed) < 1e-5f &&
+                    dot(expected.axes().forward, game.shipAxes().forward) > 0.999999f;
+
+            // La tecla opuesta frena primero y deja tiempo para soltar en reposo.
             turn.orbitSteer.y = -1.0f;
-            reversing.update(turn, dt);
-            game.update({}, dt);
-            reverse &= reversing.orbitVelocity.y > 0 && reversing.orbitVelocity.y < game.orbitVelocity.y;
-            for (int i = 1; i < rate / 2; ++i) {
+            game.update(turn, dt);
+            reverse &= game.orbitVelocity.y > 0 && game.orbitVelocity.y < Game3D::OrbitTurnSpeed;
+            for (int i = 1; i < rate / 5; ++i) {
+                game.update(turn, dt);
+            }
+            expected.turn(0, Game3D::OrbitTurnSpeed * Game3D::LateralBrakeTime / 2.0f);
+            stop &= game.orbitVelocity.y == 0 &&
+                    dot(expected.axes().forward, game.shipAxes().forward) > 0.999999f;
+            auto reversing = game;
+            for (int i = 0; i < rate / 2; ++i) {
                 game.update({}, dt);
                 reversing.update(turn, dt);
             }
-            reverse &= reversing.orbitVelocity.y < -0.99f * Game3D::OrbitTurnSpeed;
-            auto expected = initial;
-            // Medio segundo de mando, descontando media rampa de arranque y sumando media frenada.
-            expected.turn(0, Game3D::OrbitTurnSpeed * (0.5f - 0.25f / 2.0f + 1.0f / 12.0f));
             stop &= game.orbitVelocity.y == 0 &&
                     dot(expected.axes().forward, game.shipAxes().forward) > 0.999999f;
+            reverse &= reversing.orbitVelocity.y < -0.99f * Game3D::OrbitTurnSpeed;
             turn.orbitSteer = {1.0f, -1.0f};
             for (int i = 0; i < rate / 2; ++i) {
                 game.update(turn, dt);
             }
             diagonal &= std::abs(std::hypot(game.orbitVelocity.x, game.orbitVelocity.y) -
                                  Game3D::OrbitTurnSpeed) < 1e-5f;
+            const auto coast = game.orbitVelocity;
+            game.update({}, dt);
+            diagonal &= std::abs(coast.x - game.orbitVelocity.x) < 1e-5f &&
+                        std::abs(coast.y - game.orbitVelocity.y) < 1e-5f;
+            turn.orbitSteer = {-1.0f, 0.0f};
+            for (int i = 0; i < rate / 5; ++i) {
+                game.update(turn, dt);
+            }
+            diagonal &= game.orbitVelocity.x == 0 && std::abs(coast.y - game.orbitVelocity.y) < 1e-5f;
+            turn.orbitSteer = {1.0f, 0.0f};
+            for (int i = 0; i < rate / 2; ++i) {
+                game.update(turn, dt);
+                diagonal &= std::hypot(game.orbitVelocity.x, game.orbitVelocity.y) <=
+                            Game3D::OrbitTurnSpeed + 1e-5f;
+            }
             const auto before = game.shipAxes();
             game.pause();
             game.update({}, dt);
@@ -301,7 +328,7 @@ void checkFlightDynamics() {
         }
     }
     check(ramp && stop,
-          "keyboard pitch ramps and coasts to the same angle at 30, 60 and 120 Hz in both arenas");
+          "orbital pitch coasts until counter-steer and stops at the same angle at 30, 60 and 120 Hz");
     check(reverse && diagonal,
           "counter-steering brakes before reversing and diagonal steering preserves the target speed");
     check(frozen, "pausing freezes an orbital turn and entering another sector clears angular velocity");

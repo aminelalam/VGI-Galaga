@@ -659,8 +659,12 @@ bool CEntornVGIView::VerifyDemoRendering() {
             for (int tick = 0; tick < 235; ++tick) {
                 Input turn;
                 // La diagonal separa en la imagen las tres capas de la figura.
-                if (tick < 25 && (expected == FormationShape::Prism || expected == FormationShape::Pyramid)) {
-                    turn.orbitSteer.x = 1.0f;
+                if (expected == FormationShape::Prism || expected == FormationShape::Pyramid) {
+                    if (tick < 25) {
+                        turn.orbitSteer.x = 1.0f;
+                    } else if (tick < 35) {
+                        turn.orbitSteer.x = -1.0f;
+                    }
                 }
                 game.update(turn);
             }
@@ -709,19 +713,59 @@ bool CEntornVGIView::VerifyDemoRendering() {
                 throw std::runtime_error(std::string("pilot or block outside camera frame: ") + filename);
             }
         };
+        // A radio 30 se ven la puerta y los dos tramos de ida en la misma captura.
+        origin = "seed 2 prism, retreat to radius 30, first row warning, pilot stationary";
+        game.startRun(2);
+        for (int tick = 0; tick < 300; ++tick) {
+            Input input;
+            input.retreat = tick < 96;
+            // Dos pulsaciones con su frenado dejan a la vista las tres capas.
+            if (tick < 10) {
+                input.orbitSteer.x = 1.0f;
+            } else if (tick < 19) {
+                input.orbitSteer.x = -1.0f;
+            }
+            if (tick >= 60 && tick < 90) {
+                input.orbitSteer.y = 1.0f;
+            } else if (tick >= 90 && tick < 99) {
+                input.orbitSteer.y = -1.0f;
+            }
+            game.update(input);
+        }
+        const int marked = std::count_if(game.enemies.begin(), game.enemies.end(), [](const Enemy& ship) {
+            return ship.phase == EnemyPhase::Warning && ship.row == 0 && ship.layer == 2;
+        });
+        if (game.formationShape != FormationShape::Prism || marked != 5 ||
+            game.orbit.radius != Game3D::FormationMaxRadius ||
+            game.orbitVelocity.x != 0 || game.orbitVelocity.y != 0) {
+            throw std::runtime_error("first prism attack is not ready");
+        }
+        captureOrbit("71-prisma-primera-fila");
+
+        // Para fijar una vista hay que frenar en sentido contrario, como en la partida.
+        const auto brakeOrbit = [&](UINT opposite) {
+            holdOrbit(opposite, 10);
+            game.update({});
+            if (std::hypot(game.orbitVelocity.x, game.orbitVelocity.y) > 0.0001f) {
+                throw std::runtime_error("counter-steering did not stop the camera");
+            }
+        };
         origin = "one pyramid during a complete keyboard orbit, starting before the first dive";
         game.startRun(8);
         holdOrbit(VK_RIGHT, 25);
+        brakeOrbit(VK_LEFT);
         for (int tick = 0; tick < 48; ++tick) {
             game.update({});
         }
         const auto initialUp = game.shipAxes().up;
-        holdOrbit('W', 152, true);
+        holdOrbit('W', 155, true);
+        brakeOrbit(VK_DOWN);
         if (game.shipAxes().up.z > -0.8f) {
             throw std::runtime_error("camera did not invert with Shift+W");
         }
         captureOrbit("58-vuelo-invertido");
-        holdOrbit('W', 152, true);
+        holdOrbit('W', 154, true);
+        brakeOrbit(VK_DOWN);
         for (int tick = 0; tick < 12; ++tick) {
             game.update({});
         }
@@ -736,15 +780,19 @@ bool CEntornVGIView::VerifyDemoRendering() {
         origin = "one stationary square, observed from different sides with the keyboard";
         game.startRun(1);
         holdOrbit(VK_RIGHT, 31);
+        brakeOrbit(VK_LEFT);
         holdOrbit(VK_UP, 12);
+        brakeOrbit(VK_DOWN);
         finishEntry();
         captureOrbit("57-bloque-en-perspectiva");
         game.startRun(1);
-        holdOrbit(VK_RIGHT, 75);
+        holdOrbit(VK_RIGHT, 79);
+        brakeOrbit(VK_LEFT);
         finishEntry();
         captureOrbit("54-bloque-lateral");
         const auto beforeTurn = game.enemies.front().forward;
-        holdOrbit(VK_RIGHT, 76);
+        holdOrbit(VK_RIGHT, 79);
+        brakeOrbit(VK_LEFT);
         captureOrbit("55-bloque-retaguardia");
         const auto& turned = game.enemies.front();
         if (game.player.y <= Game3D::FormationCenter.y || turned.forward.y <= 0.55f ||
@@ -764,8 +812,10 @@ bool CEntornVGIView::VerifyDemoRendering() {
 
         // Nivelamos la vista al entrar y señalamos un blindado descentrado
         // desde la retaguardia. El puntero no tiene que desplazar al piloto.
-        holdOrbit(VK_DOWN, 19);
-        holdOrbit('D', 151, true);
+        holdOrbit(VK_DOWN, 23);
+        brakeOrbit(VK_UP);
+        holdOrbit('D', 155, true);
+        brakeOrbit(VK_LEFT);
         finishEntry();
         const auto rearTarget = std::find_if(game.enemies.begin(), game.enemies.end(), [&](const Enemy& e) {
             return e.row == game.formationSide - 1 && e.column == game.formationSide / 2 + 1;
@@ -1005,12 +1055,14 @@ bool CEntornVGIView::VerifyDemoRendering() {
             throw std::runtime_error("boss or ship outside front view");
         }
         game = bossEntry;
-        holdOrbit(VK_RIGHT, 64);
-        holdOrbit('W', 13, true);
+        holdOrbit(VK_RIGHT, 52);
+        brakeOrbit(VK_LEFT);
+        holdOrbit('W', 14, true);
         capture("42-jefe-lateral");
         if (!gameRenderer.orbitInFrame(game) || game.bossWave.phase != BossWavePhase::Warning) {
             throw std::runtime_error("boss warning not centered after keyboard orbit");
         }
+        brakeOrbit(VK_DOWN);
         GameKeyDown('R', 0);
         GameKeyDown(VK_SPACE, 0);
         for (int i = 0; i < 30; ++i) {

@@ -40,6 +40,8 @@ Cada una de estas tres capturas parte de una nave con todas las ranuras ocupadas
 
 El cuadrado de Normal tiene cinco naves a lo ancho y cinco en profundidad. En la vista oblicua se distinguen los nueve puestos interiores. Al rodearlo, los blindados que estaban al fondo quedan delante del jugador. [Vista oblicua](57-bloque-en-perspectiva.png) · [Frente](47-formacion-cuadrada.png) · [Flanco](54-bloque-lateral.png) · [Retaguardia](55-bloque-retaguardia.png)
 
+La [primera fila del prisma](71-prisma-primera-fila.png) corresponde al primer aviso del sector 1 con la semilla 2. A radio 30 y con la órbita ya frenada, la cámara abarca la salida hasta G y el paso por la posición del piloto. La diapositiva 4 añade las curvas sobre esta imagen.
+
 En el prisma se ven dos marcos cuadrados unidos por sus cuatro esquinas. En la pirámide, las naves de las alturas superiores se acercan al centro. La captura invertida muestra la misma pirámide tras cruzar un polo. [Prisma de 36 naves](60-prisma.png) · [Pirámide de 34 naves](61-piramide.png) · [Vuelo invertido](58-vuelo-invertido.png)
 
 La mira amarilla está sobre un blindado fuera del centro. Para repetir el tiro, rodea la formación con las flechas o con Mayús + WASD, apunta con el ratón al casco y haz clic izquierdo. La segunda imagen muestra el impacto. [Antes del disparo](59-mira-raton.png) · [Impacto desde la retaguardia](56-disparo-trasero.png)
