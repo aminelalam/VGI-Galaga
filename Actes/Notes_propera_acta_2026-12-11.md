@@ -58,6 +58,6 @@ El repartiment segueix les responsabilitats del Control 2 i de les actes anterio
 
 Quan deixem anar una fletxa, la nau conserva la velocitat de gir. Amb la fletxa contrària la frenem. A la velocitat màxima d’1,25 rad/s, triga 0,125 s a aturar-se. Tenim 0,14 s per deixar anar la tecla abans que comenci a girar cap a l’altre costat. També funciona amb Majúscules i WASD. Podem frenar un eix sense aturar el gir de l’altre.
 
-A la diapositiva 4 hem marcat les cinc naus de la fila 0 sobre una [captura del prisma](../Capturas_final/71-prisma-primera-fila.png). A radi 30, amb el gir aturat, es veuen el punt G, el primer revolt i el pas per Q₃. A les diapositives 5 i 6 tornem a la formació quadrada per comparar les matrius i calcular els temps.
+A la diapositiva 4 hem marcat les cinc naus de la fila 0 sobre una [captura del prisma](../Capturas_final/71-prisma-primera-fila.png). A radi 30, amb el gir aturat, es veuen el punt G, el primer revolt i el pas per Q₃. A les diapositives 5 i 6 seguim la mateixa fila del prisma. Comparem els vectors de les naus 1 i 5 i calculem els temps de la primera fins a la posició del pilot (1,10 s i 0,74 s).
 
 Han passat les 234 proves de lògica i les 122 comprovacions gràfiques de Windows. Hem provat la inèrcia i la frenada a 30, 60 i 120 passos per segon, tant en les formacions com davant del cap. A l’assaig convé comprovar si el marge de 0,14 s permet apuntar amb comoditat després de frenar.
