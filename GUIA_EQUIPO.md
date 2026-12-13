@@ -1,5 +1,7 @@
 # Galaga 3D · Guía de estudio del grupo 03
 
+[Guías de la defensa y enlaces al código](docs/defensa/README.md) · [ZIP del equipo](docs/defensa/Galaga3D-guias-del-equipo.zip?raw=true) · [Guion de cinco minutos](docs/defensa/01-Guion-ensayo.pdf)
+
 Para preparar la defensa, abre esta guía desde la carpeta del código y la [solución de Visual Studio](Entrega_Amin_VGI/entornsGrafics/Galaga3D.sln). Selecciona `EntornVGI` y sigue el recorrido de tu apartado. La columna de la derecha recoge el encargo del acta 7 para el prototipo posterior a la demo. Las actas identifican responsables y participantes del grupo. La autoría individual de una función concreta requiere otra evidencia, como su historial de cambios.
 
 | Persona | Responsabilidad en el Control 2 | Encargo del 26 de noviembre |
@@ -26,6 +28,8 @@ La tabla 1 del Control 2 estimaba el avance de cada propuesta a 26 de noviembre 
 
 ## Amin · Reglas, distancia de combate y partículas
 
+[Guía de Amin](docs/defensa/personas/Galaga3D-Amin.pdf) · [Onda del jefe](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L592) · [Zona de peligro](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/BossAttack.h#L28) · [Cambio de sector](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L193)
+
 En [Game3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp), sigue `startRun → startSector → finishSector → chooseUpgrade`. La simulación decide cuándo se ha cumplido el objetivo y qué puede instalarse. La pantalla lee ese estado. Por ejemplo, si eliges escudo por segunda vez aumenta el nivel del módulo que ya llevas. `moduleDestination` localiza su ranura. Esta separación permite probar las reglas incluso sin abrir una ventana.
 
 Para explicar un impacto, sigue `Game3D::addEffect` y después `buildWorld` y `draw` en [ParticleRenderer.h](Entrega_Amin_VGI/entornsGrafics/EntornVGI/ParticleRenderer.h). La simulación calcula en qué fracción del recorrido de la bala ocurre el primer contacto. Interpola las tres coordenadas en ese instante y ahí nacen las chispas. El renderizador calcula cómo se dispersan y se apagan las chispas según su edad y envía los puntos a un VBO dinámico. La suma de luz usa `GL_SRC_ALPHA, GL_ONE`. La profundidad queda activada para que un ala tape una chispa que ha quedado detrás. Durante esa pasada se desactiva la escritura de profundidad para que los halos no se tapen entre sí.
@@ -36,6 +40,8 @@ Para explicar un impacto, sigue `Game3D::addEffect` y después `buildWorld` y `d
 
 ## Pablo · Leer el ataque del jefe
 
+[Guía de Pablo](docs/defensa/personas/Galaga3D-Pablo.pdf) · [Cámara](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/GameCamera3D.h#L34) · [Giro orbital](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/BossOrbit.h#L45) · [Alas](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/shaders/galaga3d.vert#L26)
+
 Antes de apuntar, el jugador necesita reconocer que el jefe va a disparar. Busca `startBoss`, `moveEnemies` y `fireEnemy` en [Game3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp). En el prototipo, `updateBossWave` decide el instante de la salva y `fireEnemy` crea los proyectiles. Comprueba dónde pasa de tres a cinco tiros al llegar a media vida. En [Renderer3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Renderer3D.cpp) busca `warningPulse`, que cambia el aspecto de la malla durante el aviso.
 
 **Ataque global del prototipo.** En [BossAttack.h](Entrega_Amin_VGI/entornsGrafics/EntornVGI/BossAttack.h), `BossWave` distingue aviso, expansión y descanso. El aviso dura 1,55 s. Después, el primer pulso se expande desde el jefe por todo el cinturón ecuatorial. Hay que subir o bajar de latitud antes de que llegue. El siguiente cubre los dos casquetes polares y deja paso cerca del ecuador. Desplazarse alrededor del jefe a una altura constante no evita la onda si sigues en su franja. En el primer jefe de Normal el descanso dura 2,8 s. A los 0,60 s de descanso dispara una salva dirigida. Desde la amenaza 2 añade otra a los 0,60 s de empezar la expansión. Para esquivarlas, cambia el azimut mientras buscas la franja segura. [Onda del jefe](Capturas_final/43-jefe-ataque-global.png)
@@ -45,6 +51,8 @@ Antes de apuntar, el jugador necesita reconocer que el jefe va a disparar. Busca
 **Al enseñarlo.** Compara el mismo aviso del jefe desde el frente y el lateral. Durante las salvas dirigidas, fíjate en el momento en que el jefe dispara y en el espacio que deja para esquivar. Compara después una salva de tres, con la vida del jefe por encima de la mitad, y una de cinco. [Vista frontal](Capturas_final/41-jefe-frontal.png) · [Vista lateral](Capturas_final/42-jefe-lateral.png)
 
 ## Ferran · Cámara, interfaz y trayectorias
+
+[Guía de Ferran](docs/defensa/personas/Galaga3D-Ferran.pdf) · [Elección de la fila](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L1010) · [Bézier y P₂](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L205) · [Empalme en G](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L198) · [Catmull-Rom](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L79)
 
 La cadena de dibujo está en [Renderer3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Renderer3D.cpp) y en [galaga3d.vert](Entrega_Amin_VGI/entornsGrafics/EntornVGI/shaders/galaga3d.vert). La matriz `model` coloca cada malla en el mundo, `view` representa la cámara y `projection` aplica la proyección. El vértice termina en `projection * view * model * vec4(position, 1)`. En la portada se transforma la misma nave que se utiliza para jugar. Los botones y las cartas se dibujan a continuación en [Renderer2D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Renderer2D.cpp). Puedes pulsar **F2** para ver los triángulos de la nave mientras se balancea.
 
@@ -82,11 +90,17 @@ En el combate orbital, cada píxel del fondo toma su dirección en el mundo de l
 
 **Cómo calculamos los vectores relativos.** En el código guardamos los controles en coordenadas del mundo. Para explicarlos desde el puesto S de una nave, restamos S a cada control. En la salida, los cinco controles son S, S, S + 4,5 n, H y G. Al restar S quedan 0, 0, 4,5 n, H − S y G − S. La normal exterior n depende del borde elegido. En el primer picado del cuadrado de la semilla 1 vale (0; −1; 0). Todas las naves de esa fila comparten el punto de unión G = (−2; 6,2; −9). Desde la primera, el vector hasta G es (3,3; −8,5; −9). Desde la quinta es (−7,3; −8,5; −9).
 
+**Qué se repite y qué cambia.** En la diapositiva 5 comparamos las matrices de controles relativos de las naves 1 y 5. Las dos primeras filas son nulas porque el puesto inicial se repite para salir del reposo. La tercera es P₂ − S = 4,5 n. P₂ es un punto distinto para cada nave y ambas comparten la misma normal de salida. H y G son comunes en el mundo. Al restarles el puesto de cada nave, en este ejemplo solo cambia la X. La primera obtiene +3,3 y la quinta −7,3.
+
+**Qué pasa con una fila rodeada.** Se busca el borde ocupado de la capa elegida. Una fila interior espera si tiene otra delante en esa dirección. P₂ orienta el arranque y la nave puede girar antes de pasar a su altura. Las 4,5 unidades miden la distancia al control. En la diapositiva 6 seguimos a la nave 1 hasta la unión con Catmull-Rom.
+
 **Por qué coinciden las velocidades.** Los puntos vecinos de G en Catmull–Rom son Q₀ y Q₂. La velocidad de la curva común al pasar por G es v = (Q₂ − Q₀) / (2 · 0,92). Al terminar la Bézier, la velocidad es 4(G − H) / 1,55. Al igualarlas obtenemos H = G − (1,55 / 4) v. En la vuelta cambiamos el signo y recorremos la Bézier al revés. Si sube la dificultad aceleramos el reloj de las dos curvas por igual, así que conservamos el empalme.
 
 En la demo del Control 2 el regreso todavía usaba Bézier. Para relacionarlo con la figura 2 del control, señala qué puntos interpola Catmull–Rom en el giro del grupo y qué puntos de control fijan la tangente de las Bézier en los extremos.
 
 ## Iker · Simulación, disparo e impacto
+
+[Guía de Iker](docs/defensa/personas/Galaga3D-Iker.pdf) · [Puntería](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/GameCamera3D.h#L68) · [Impactos](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L1133) · [Tiro libre](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyAim.h#L49)
 
 **Empuje y frenado.** Con el motor básico, A y D aceleran lateralmente hasta 6 unidades/s en 0,25 s. Al soltar la tecla, la tobera se apaga y la velocidad lateral se conserva. A velocidad máxima, la nave tarda 0,125 s en frenar y recorre 0,375 unidades hacia el lado por el que avanzaba, frente a las 0,50 de antes. Si además subes, la distancia lateral es la misma. Tienes 0,14 s para soltar el contramando con la nave parada. Si lo mantienes, arrancas en sentido contrario. El desplazamiento vertical y el giro con flechas conservan el frenado al soltar. En una órbita, el desplazamiento tangencial dividido por el radio da el ángulo recorrido en radianes. [Game3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp)
 
@@ -126,6 +140,8 @@ En la versión orbital importa la posición real de los cascos. La comprobación
 
 ## Oriol · Pruebas e instancing
 
+[Guía de Oriol](docs/defensa/personas/Galaga3D-Oriol.pdf) · [Frenada](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L774) · [Radar](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/Renderer2D.cpp#L445) · [Pruebas de vuelo](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/tests/OrbitChecks.h#L141)
+
 [Game3DTests.cpp](Entrega_Amin_VGI/entornsGrafics/tests/Game3DTests.cpp) ejercita reglas y colisiones sin GPU. [DemoVerification.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/DemoVerification.cpp) comprueba el recorrido por ventanas MFC y fotogramas OpenGL. Una captura preparada sirve para inspeccionar una situación repetible. Una partida con controles ordinarios sirve para comprobar que se puede llegar a ella jugando. En `VerifyDemoRendering` se identifica el origen de las capturas.
 
 Para probar las formaciones se cuentan las celdas ocupadas por fila y por capa y se comparan sus coordenadas con los puestos de salida y regreso. `runEnemyFlightChecks` sigue también al líder y a sus seguidores a lo largo de la misma curva y comprueba el regreso cuando cae el primero. `checkBlockOrbit` sitúa al piloto en las cuatro caras del cuadrado y comprueba qué casco queda expuesto después de cada baja. Para probar la puntería del enemigo se interpone un compañero entre el tirador y el piloto y se repite el intento al retirarlo. [EnemyFlightChecks.h](Entrega_Amin_VGI/entornsGrafics/tests/EnemyFlightChecks.h) · [OrbitChecks.h](Entrega_Amin_VGI/entornsGrafics/tests/OrbitChecks.h) · [EnemyAimChecks.h](Entrega_Amin_VGI/entornsGrafics/tests/EnemyAimChecks.h)
@@ -141,6 +157,8 @@ En [Mesh3D.cpp](Entrega_Amin_VGI/entornsGrafics/EntornVGI/Mesh3D.cpp), `upload` 
 **Con otra persona al teclado.** Pídele que se desplace del frente al lateral del jefe, señale adónde saldrá el próximo tiro y vuelva a su posición inicial. Anota la maniobra o la tecla que le ha generado dudas. Es un resultado distinto al de una prueba automática. El joystick queda como propuesta del acta.
 
 ## David · Efectos, dificultad y evidencias
+
+[Guía de David](docs/defensa/personas/Galaga3D-David.pdf) · [Entrada y simulación](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/GameView3D.cpp#L368) · [Dificultad](https://github.com/aminelalam/VGI-Galaga/blob/27462692e0b818f978d7dddbe372060a2a0e0424/Entrega_Amin_VGI/entornsGrafics/EntornVGI/CombatPace.h#L11) · [Figuras](https://github.com/aminelalam/VGI-Galaga/blob/4b86a364d6b3bc3cdaa63d1480a94040c6c8f50c/docs/defensa/modelos.py#L14)
 
 Para explicar una explosión conviene seguir un impacto real. Las chispas que muestra el juego salen de `addEffect` y se dibujan como `GL_POINTS`. La propuesta del acta plantea un *geometry shader* que recibe una primitiva y puede emitir otras desplazadas. Por ejemplo, cada triángulo de una nave destruida podría separarse del casco en la dirección de su normal. En el programa de mallas del juego se enlazan el [vertex shader](Entrega_Amin_VGI/entornsGrafics/EntornVGI/shaders/galaga3d.vert) y el [fragment shader](Entrega_Amin_VGI/entornsGrafics/EntornVGI/shaders/galaga3d.frag). Presenta las chispas como el efecto jugable y la fragmentación como trabajo propuesto en el control. [GL-2, sección 6, pp. 90–96](docuemntacion/GL-2.%20Shaders.pdf)
 

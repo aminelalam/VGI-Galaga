@@ -4,6 +4,8 @@ Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acomp
 
 **[Guía de estudio por integrante](GUIA_EQUIPO.md)** · [Capturas del juego](Capturas_final/README.md) · [Versión presentada en el Control 2](https://github.com/aminelalam/VGI-Galaga/tree/demo/control-2)
 
+[Guías de la defensa y enlaces al código](docs/defensa/README.md) · [ZIP del equipo](docs/defensa/Galaga3D-guias-del-equipo.zip?raw=true) · [Guion de cinco minutos](docs/defensa/01-Guion-ensayo.pdf)
+
 ![Portada con Iniciar partida, Hangar, Ajustes y Salir](Capturas_final/00-portada.png)
 
 ## Jugar
