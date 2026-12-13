@@ -36,6 +36,7 @@ private:
     int lightPositionLocation=-1,lightDiffuseLocation=-1,lightSpecularLocation=-1,ambientLightLocation=-1;
     int pulsePositionLocation=-1,pulseLightLocation=-1;
     int cockpitThrustLocation=-1;
+    int wingAngleLocation=-1;
     int skinColorLocation=-1,skinAccentLocation=-1,skinAmountLocation=-1,skinPatternLocation=-1;
     glm::mat4 view{1},projection{1};
     glm::vec3 eye{0,-4.5f,22};

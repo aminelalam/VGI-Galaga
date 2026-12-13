@@ -284,7 +284,7 @@ bool CEntornVGIView::VerifyDemoRendering() {
         game.startRun(0x51A7u);game.selectWeapon(2);
         origin="natural roguelike pilot: ordinary movement, fire, weapons and draft choices";
         int lastLevel=0,capturedUpgrades=0;
-        bool sectorCaptured=false;
+        bool sectorCaptured=false, paceCaptured=false;
         for(int tick=0;tick<60*600 && game.level<=12 && game.phase!=Phase::Defeat;++tick) {
             game.advanceUi(Game3D::Step);
             if(game.level!=lastLevel) {lastLevel=game.level;sectorCaptured=false;}
@@ -308,13 +308,17 @@ bool CEntornVGIView::VerifyDemoRendering() {
             if(game.phase!=Phase::Playing)throw std::runtime_error("unexpected phase in natural run");
             if(game.stage==Stage::Boss)game.selectWeapon(1);else game.selectWeapon(2);
             game.update(verification::pilot(game));
+            if (!paceCaptured && game.level==5 && game.stageTime>1.65f) {
+                capture("70-ritmo-segunda-vuelta");
+                paceCaptured=true;
+            }
             if(!sectorCaptured&&game.phase==Phase::Playing&&game.stageTime>2.5f) {
                 capture("21-level-"+std::to_string(game.level));sectorCaptured=true;
             }
         }
         report<<"Natural roguelike progress: level="<<game.level<<" health="<<game.health
               <<" kills="<<game.kills<<" credits="<<game.profile.credits<<" drafts="<<capturedUpgrades<<"\n";
-        if(game.level<13)throw std::runtime_error("ordinary-input roguelike pilot did not complete three full cycles");
+        if(game.level<13 || !paceCaptured)throw std::runtime_error("ordinary-input roguelike pilot did not complete three full cycles");
         report<<"PASS natural roguelike: 12 sectors, three bosses, evasion and MFC upgrade choices\n";
 
         // Dejamos caer la última formación para que el propio juego genere los premios.
@@ -665,6 +669,13 @@ bool CEntornVGIView::VerifyDemoRendering() {
         origin="sector four entry fixture; camera driven through native keyboard input";
         game.level=3; game.phase=Phase::Upgrade; game.skipUpgrade();
         const auto bossEntry=game;
+        origin="sector four entry, same camera before and at the end of wing deployment";
+        capture("68-alas-reposo");
+        for (int i=0;i<90;++i) game.update({});
+        if (game.bossWave.phase != BossWavePhase::Warning) throw std::runtime_error("missing boss warning");
+        capture("69-alas-carga");
+        game=bossEntry;
+        origin="sector four entry fixture; camera driven through native keyboard input";
         for (int i=0;i<40;++i) game.update({});
         capture("41-jefe-frontal");
         if (!gameRenderer.orbitInFrame(game)) throw std::runtime_error("boss or ship outside front view");

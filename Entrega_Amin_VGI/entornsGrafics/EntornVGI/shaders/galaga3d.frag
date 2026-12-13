@@ -54,13 +54,13 @@ void main() {
     if (cockpitThrust * localPosition.x < 0.0) {
         // Una tira en cada panel del OBJ. Un impulso hacia +X enciende la de babor.
         vec3 panel = vec3(abs(localPosition.x), localPosition.yz);
-        vec3 nearest = vec3(clamp(panel.x, 0.23, 0.43), 1.39, -0.34);
+        vec3 nearest = vec3(clamp(panel.x, 0.205, 0.475), 1.39, -0.34);
         vec3 offset = panel - nearest;
         float distanceSquared = dot(offset, offset);
-        float lens = 1.0 - smoothstep(0.012, 0.021, sqrt(distanceSquared));
-        float spill = exp(-distanceSquared / 0.014);
-        emissive += abs(cockpitThrust) * (lens * vec3(0.60, 0.96, 1.0)
-                                        + spill * vec3(0.025, 0.31, 0.39));
+        float lens = 1.0 - smoothstep(0.014, 0.025, sqrt(distanceSquared));
+        float spill = exp(-distanceSquared / 0.010);
+        emissive += sqrt(abs(cockpitThrust)) * (lens * vec3(0.52, 0.80, 0.88)
+                                            + spill * vec3(0.035, 0.41, 0.51));
     }
     vec3 ambient = material.ambient * base * ambientLight;
     float cosine = max(dot(n, lightDirection), 0.0);

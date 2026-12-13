@@ -101,6 +101,7 @@ void Renderer3D::initialize(){
         pulsePositionLocation=uniform("pulsePosition");
         pulseLightLocation=uniform("pulseLight");
         cockpitThrustLocation=uniform("cockpitThrust");
+        wingAngleLocation=uniform("wingAngle");
         skinColorLocation=uniform("skinColor");skinAccentLocation=uniform("skinAccent");
         skinAmountLocation=uniform("skinAmount");skinPatternLocation=uniform("skinPattern");
         models.initialize(Renderer2D::executableDirectory()/L"Recursos_Galaga3D"/L"modelos");
@@ -326,6 +327,16 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
             sceneryModel = glm::translate(sceneryModel,-center);
         }
         instance(models.scenery, sceneryModel, glm::vec4(sceneryTint, 1), .3f);
+        // La carga abre las alas y la descarga las devuelve a la posición de reposo.
+        float wingAngle = 0.f;
+        if (g.orbitalFight()) {
+            const auto& wave = g.bossWave;
+            if (wave.phase == BossWavePhase::Warning)
+                wingAngle = glm::smoothstep(0.f, BossWave::WarningTime, wave.age);
+            else if (wave.phase == BossWavePhase::Expanding)
+                wingAngle = 1.f - glm::smoothstep(0.f, .38f, wave.age);
+        }
+        glUniform1f(wingAngleLocation, glm::radians(19.f) * wingAngle);
         for(const auto& e:g.enemies)if(e.alive&&e.timer>=0){
             auto model=transform({e.pos.x,e.pos.y,e.z});
             if (e.type == 2) {
@@ -351,6 +362,7 @@ void Renderer3D::draw(const Game3D& g,int width,int height){
             instance(mesh,model,
                 e.hitFlash>0?glm::vec4(1.5f):warningTint,e.hitFlash>0?.65f:warning?.2f+.55f*warningPulse:0.f);
         }
+        glUniform1f(wingAngleLocation, 0.f);
         for(const auto& b:g.bullets)if(b.alive){
             auto model=transform({b.pos.x,b.pos.y,b.z});
             const glm::vec3 direction = glm::normalize(glm::vec3(b.velocityX,b.forwardSpeed(),b.velocityZ));
@@ -434,7 +446,7 @@ bool Renderer3D::verifyGpu(std::ostream& report) const{
     GLint linked=0;glGetProgramiv(program,GL_LINK_STATUS,&linked);
     bool ok=linked&&models.verifyGpu()&&particles.valid()&&models.uploadCount()==ModelLibrary::MeshCount&&modelLocation>=0&&viewLocation>=0&&projectionLocation>=0;
     report<<(ok?"PASS ":"FAIL ")<<"3D GPU meshes: "<<models.uploadCount()<<" static uploads, "<<models.vertexCount()/3
-          <<" triangles; static VBO/EBO, VAO attributes 0/1/2/3/4; model/view/projection uniforms active\n";
+          <<" triangles; static VBO/EBO, VAO attributes 0/1/2/3/4/5; model/view/projection uniforms active\n";
     report<<(particles.valid()?"PASS ":"FAIL ")<<"particle pool: "<<particles.lastCount()<<" / "<<ParticleRenderer::Capacity
           <<" points; one dynamic VBO pass; additive blending and depth-tested halos\n";
     const bool waveReady = waveProgram && glIsVertexArray(waveVao) && waveViewProjection>=0 && waveCenter>=0 &&

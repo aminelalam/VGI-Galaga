@@ -81,6 +81,7 @@ Vertices readObj(const std::filesystem::path& path) {
     std::vector<V2> coordinates;
     std::map<std::string, MeshMaterial> materials;
     MeshMaterial material;
+    bool wingPart = false;
     Vertices vertices;
     std::string line;
     std::size_t lineNumber = 0;
@@ -103,6 +104,12 @@ Vertices readObj(const std::filesystem::path& path) {
                 } else {
                     positions.push_back(value);
                 }
+            } else if (tag == "o") {
+                std::string object;
+                row >> object;
+                wingPart = object.rfind("jefe_acorazado_Acorazado_",0)==0 ||
+                           object.rfind("jefe_acorazado_Placa_superior_",0)==0 ||
+                           object.rfind("jefe_acorazado_Canon_",0)==0;
             } else if (tag == "vt") {
                 V2 uv;
                 if (!(row >> uv.x >> uv.y)) throw std::runtime_error("UV incompletas.");
@@ -131,9 +138,11 @@ Vertices readObj(const std::filesystem::path& path) {
                     if (!(indices >> position >> firstSlash >> uv >> secondSlash >> normal) ||
                         firstSlash != '/' || secondSlash != '/' || indices.peek() != EOF)
                         throw std::runtime_error("Exporta cada vertice como posicion/UV/normal.");
-                    vertices.push_back({positions.at(objIndex(position, positions.size())),
+                    const auto& point = positions.at(objIndex(position, positions.size()));
+                    vertices.push_back({point,
                                         normals.at(objIndex(normal, normals.size())),
-                                        coordinates.at(objIndex(uv, coordinates.size())), material.color, material.surface});
+                                        coordinates.at(objIndex(uv, coordinates.size())), material.color, material.surface,
+                                        wingPart ? std::copysign(1.f,point.x) : 0.f});
                 }
                 std::string extra;
                 if (row >> extra && extra.front() != '#')
@@ -238,12 +247,12 @@ void Mesh3D::upload(const std::vector<MeshVertex>& vertices) {
     // and UV seams remain distinct, so indexing does not change the surfaces.
     Vertices unique;
     std::vector<unsigned int> indices;
-    std::map<std::array<float,14>,unsigned int> lookup;
+    std::map<std::array<float,15>,unsigned int> lookup;
     unique.reserve(vertices.size());indices.reserve(vertices.size());
     for(const auto& vertex:vertices){
-        const std::array<float,14> key{vertex.position.x,vertex.position.y,vertex.position.z,
+        const std::array<float,15> key{vertex.position.x,vertex.position.y,vertex.position.z,
             vertex.normal.x,vertex.normal.y,vertex.normal.z,vertex.uv.x,vertex.uv.y,
-            vertex.color.r,vertex.color.g,vertex.color.b,vertex.color.a,vertex.surface.x,vertex.surface.y};
+            vertex.color.r,vertex.color.g,vertex.color.b,vertex.color.a,vertex.surface.x,vertex.surface.y,vertex.wingSide};
         auto found=lookup.emplace(key,static_cast<unsigned int>(unique.size()));
         if(found.second)unique.push_back(vertex);
         indices.push_back(found.first->second);
@@ -273,6 +282,9 @@ void Mesh3D::upload(const std::vector<MeshVertex>& vertices) {
     glEnableVertexAttribArray(4);
     glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
                           reinterpret_cast<void*>(offsetof(MeshVertex,surface)));
+    glEnableVertexAttribArray(5);
+    glVertexAttribPointer(5, 1, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
+                          reinterpret_cast<void*>(offsetof(MeshVertex,wingSide)));
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER,0);
     if (!vao || !vbo || !ebo || glGetError() != GL_NO_ERROR) {
@@ -319,10 +331,11 @@ bool Mesh3D::verifyGpu() const {
     glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER,GL_BUFFER_USAGE,&indexUsage);
     correct &= static_cast<unsigned int>(indexBinding)==ebo && indexUsage==GL_STATIC_DRAW &&
         static_cast<std::size_t>(indexBytes)==count*sizeof(unsigned int);
-    const GLint sizes[] = {3, 3, 2, 4, 2};
+    const GLint sizes[] = {3, 3, 2, 4, 2, 1};
     const std::size_t offsets[] = {offsetof(MeshVertex, position), offsetof(MeshVertex, normal),
-                                  offsetof(MeshVertex, uv), offsetof(MeshVertex, color), offsetof(MeshVertex, surface)};
-    for (GLuint index = 0; index < 5; ++index) {
+                                  offsetof(MeshVertex, uv), offsetof(MeshVertex, color), offsetof(MeshVertex, surface),
+                                  offsetof(MeshVertex, wingSide)};
+    for (GLuint index = 0; index < std::size(sizes); ++index) {
         GLint enabled = 0, size = 0, type = 0, binding = 0, stride = 0, normalized = 0;
         void* offset = nullptr;
         glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &enabled);

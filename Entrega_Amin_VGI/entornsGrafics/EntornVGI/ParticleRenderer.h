@@ -239,6 +239,18 @@ private:
                 for (int i=1;i<6;++i) add(origin-direction*float(i)*.21f,color,.52f*(1.f-float(i)/6.f),.3f);
             }
         }
+        // Polvo próximo en coordenadas del mundo. Repetir el volumen alrededor
+        // del piloto deja ver el desplazamiento lateral también al volar de espaldas.
+        const glm::vec3 pilot(game.player.x,game.player.y,game.playerZ);
+        for (int i=0;i<160;++i) {
+            const float k = float(i);
+            glm::vec3 dust = 36.f * glm::vec3(noise(k*1.39f), noise(k*2.83f), noise(k*4.77f));
+            if (game.stage==Stage::Evasion) dust.y -= 11.f * clock;
+            const glm::vec3 offset = glm::mod(dust-pilot+18.f,36.f)-18.f;
+            const float distance = glm::length(offset);
+            const float alpha = glm::smoothstep(2.f,5.f,distance) * (1.f-glm::smoothstep(13.f,18.f,distance));
+            add(pilot+offset, {.69f,.84f,1.f}, .52f*alpha, .075f+.04f*noise(k));
+        }
         for (int i=0;i<96;++i) {
             const float index=float(i);
             const float x=(noise(index*1.7f)-.5f)*70.f;

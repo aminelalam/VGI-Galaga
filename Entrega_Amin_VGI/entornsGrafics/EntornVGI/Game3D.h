@@ -107,6 +107,8 @@ class Game3D {
 public:
     static constexpr float Step = 1.f / 60.f;
     static constexpr float OrbitTurnSpeed = 1.25f; // Radianes por segundo a pleno mando.
+    static constexpr float LateralBrakeTime = .125f; // Desde la velocidad máxima hasta el reposo.
+    static constexpr float ReverseDelay = .14f;
     static constexpr FlightVector FormationCenter{0.f,20.f,0.f};
     static constexpr float EnemyScale = 1.45f;
     static constexpr float BossScale = 2.3f;
@@ -192,6 +194,9 @@ public:
     int currentSkin() const;
     bool skinUnlocked(int index) const;
     int modulePower(ModuleType type) const;
+    float flightSpeedLimit() const {
+        return rogueMode ? std::min(9.5f, 6.f * (1.f + .08f * modulePower(ModuleType::Engine))) : 6.f;
+    }
     // Ranura en la que se instalaría esta mejora; -1 si no cabe o ya está al máximo.
     int moduleDestination(ModuleType type) const;
     static const char* skinName(int index);

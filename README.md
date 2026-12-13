@@ -16,25 +16,25 @@ Elige una nave, sobrevive a las formaciones y decide qué tres módulos te acomp
 
 El cuadrado tiene cinco filas de cinco naves en Normal. El prisma y la pirámide ocupan tres alturas: puedes pasar por encima, invertir la nave y atacar desde abajo. Un enemigo situado delante de otro intercepta el disparo. Para abrir una columna, apunta a su primera nave y deja la mira ahí mientras disparas. [Prisma](Capturas_final/60-prisma.png) · [Pirámide](Capturas_final/61-piramide.png) · [Mira sobre un blindado de la retaguardia](Capturas_final/59-mira-raton.png)
 
-Pulsa **C** durante el combate para alternar la vista exterior y la cabina. El radar rodea con un círculo amarillo al enemigo bajo la mira. El círculo desaparece al apuntar al vacío. Los contactos de delante aparecen arriba y los de detrás, abajo. Los trazos indican su altura. Bajo el radar, la marca de deriva señala hacia dónde te desplazas. [Ver la cabina](Capturas_final/65-cabina-radar.png)
+Pulsa **C** durante el combate para alternar la vista exterior y la cabina. El radar rodea con un círculo amarillo al enemigo bajo la mira. Los contactos de la formación se ven en azul y las amenazas en naranja. El círculo desaparece al apuntar al vacío. Los contactos de delante aparecen arriba y los de detrás, abajo. Los trazos indican su altura. La luz de la cabina indica qué propulsor empuja. La barra de deriva y las partículas que pasan cerca te permiten apreciar el movimiento incluso al soltar la tecla. [Ver la cabina](Capturas_final/65-cabina-radar.png)
 
 Al acelerar hacia la derecha con **D**, se ilumina el panel izquierdo de la cabina. Al soltar la tecla, la luz se apaga y la nave sigue deslizándose. Pulsa **A** para frenar y verás encenderse el panel derecho aunque aún te muevas a la derecha. [Ver la frenada](Capturas_final/67-cabina-frenada.png)
 
 La cámara exterior de combate abarca 55° verticales. En el borde, una flecha naranja señala a un atacante fuera de vista y un doble ángulo indica que está detrás de la cámara. Las marcas claras señalan otros contactos. La pausa reúne los controles de vuelo.
 
-Espera al aviso para ver cómo una fila sale por el borde de su capa. Las naves comparten la curva del picado y giran hacia el punto donde estabas cuando se encendió el aviso. Solo pueden disparar si te encaran y tienen libre la trayectoria. En el sector 3 empieza el corredor de meteoritos. Con **D** aceleras hacia la derecha. Al soltar, sigues a la misma velocidad hasta el límite del corredor. Mantén **A** para frenar y suéltala al pararte. Si la mantienes más tiempo, saldrás hacia la izquierda. En el radar de cabina, el rombo indica el siguiente paso. [Salida por el flanco](Capturas_final/48-flanco-derecho.png)
+Espera al aviso para ver cómo una fila sale por el borde de su capa. Las naves comparten la curva del picado y giran hacia el punto donde estabas cuando se encendió el aviso. Solo pueden disparar si te encaran y tienen libre la trayectoria. En el sector 3 empieza el corredor de meteoritos. Con **D** aceleras hacia la derecha. Al soltar, sigues a la misma velocidad hasta el límite del corredor. Mantén **A** para frenar y suéltala al pararte. Tienes 0,14 s de margen para soltar el contramando una vez parado. Si lo mantienes más tiempo, saldrás hacia la izquierda. En el radar de cabina, el rombo indica el siguiente paso. [Salida por el flanco](Capturas_final/48-flanco-derecho.png)
 
 En el sector 4, **WASD** mueve tu nave por la órbita del jefe con aceleración y frenado. Con las **flechas** o **Mayús + WASD** puedes dar vueltas completas. Prueba a mantener **↑** hasta volar boca abajo y sigue en el mismo sentido hasta recuperar la orientación inicial. También puedes hacerlo alrededor de una formación. En ambos combates, **R** te acerca y **F** te aleja. [Vuelo invertido](Capturas_final/58-vuelo-invertido.png)
 
 El giro con flechas o **Mayús + WASD** gana velocidad durante 0,25 s. Al soltar el mando a velocidad máxima, la nave tarda unos 0,17 s en dejar de girar. Pulsa en sentido contrario para frenar antes. En vuelo orbital, el casco vibra ligeramente al empujar y los chorros laterales se apagan durante la deriva. La mira y la cámara siguen la órbita del piloto.
 
-El **pulso ecuatorial** naranja se esquiva subiendo o bajando. La **descarga polar** violeta deja paso cerca del ecuador. La barra de arriba a la derecha representa la latitud, de un polo al otro. La raya blanca marca tu posición. El rojo rayado señala dónde pasará la onda y el verde indica por dónde se puede esquivar. El frente luminoso muestra cuándo llega. Entre ondas, el jefe lanza una salva que puedes esquivar girando a un lado. [Impacto en el ecuador](Capturas_final/52-onda-contacto.png) · [Esquiva a la misma distancia](Capturas_final/53-onda-paso-seguro.png)
+El jefe [levanta las alas](Capturas_final/69-alas-carga.png) durante los 1,55 s de aviso. El **pulso ecuatorial** naranja se esquiva subiendo o bajando. La **descarga polar** violeta deja paso cerca del ecuador. La barra de arriba a la derecha representa la latitud, de un polo al otro. La raya blanca marca tu posición. El rojo rayado señala dónde pasará la onda y el verde indica por dónde se puede esquivar. El frente luminoso muestra cuándo llega. Entre ondas, el jefe lanza una salva que puedes esquivar girando a un lado. Desde la amenaza 2 también dispara mientras se expande la onda. [Impacto en el ecuador](Capturas_final/52-onda-contacto.png) · [Esquiva a la misma distancia](Capturas_final/53-onda-paso-seguro.png)
 
 Para la parte de OpenGL, la guía incluye el reparto de los **18 VAO**, el cálculo de la luz puntual de la onda y las mediciones de la portada, el batallón y el jefe en la Radeon 840M del portátil. [Guía del equipo](GUIA_EQUIPO.md) · [Informe de la prueba gráfica](Capturas_final/render-report.txt)
 
 ## Mostrar la dificultad en clase
 
-Para comparar los modos en clase, apunta la figura y el número de hostiles antes de disparar. En Difícil aumenta el tamaño de la base y hasta dos naves pueden disparar por salva. El nivel de **Amenaza** figura junto al marcador.
+Cada cuatro sectores completas una vuelta y sube la **amenaza**. Ya en la segunda formación de la primera vuelta los picados son más rápidos y se acorta la pausa entre salvas. Desde el sector 2, al entrar en cada formación verás el aumento de velocidad respecto al inicio de Normal y el intervalo entre salvas. [Inicio de la segunda vuelta](Capturas_final/70-ritmo-segunda-vuelta.png)
 
 | Primer ciclo | Normal | Difícil |
 | --- | ---: | ---: |
@@ -44,10 +44,12 @@ Para comparar los modos en clase, apunta la figura y el número de hostiles ante
 | Pirámide escalonada | 34 | 52 |
 | Naves que disparan por salva de formación | 1 | Hasta 2 |
 | Duración del corredor de asteroides del sector 3 | 10 s | 11,5 s |
-| Vida del jefe del sector 4 | 36 | 54 |
+| Vida del jefe del sector 4 | 64 | 120 |
 | Amenaza antes y después de derrotar al primer jefe | 1 → 2 | 2 → 3 |
 
 La dificultad se elige antes del despegue. Los dos modos siguen el mismo recorrido y comparten las reglas de vida, créditos y equipo. [Ver una partida en difícil](Capturas_final/35-modo-dificil.png)
+
+En Normal, los sectores 1, 5 y 9 empiezan con una, dos y cuatro unidades de vida por abeja. Las salvas pasan de una cada 2,30 s a una cada 1,87 s y luego a una cada 1,58 s. En la cuarta vuelta pueden disparar hasta tres naves a la vez si tienen el tiro libre. El jefe sube de 64 a 120 y 176 puntos en sus tres primeras apariciones. Sus ondas viajan más deprisa y tarda menos en preparar la siguiente, pero mantiene los 1,55 s de aviso.
 
 ## Ajustar el sonido
 

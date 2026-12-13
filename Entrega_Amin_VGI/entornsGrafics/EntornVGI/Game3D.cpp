@@ -1,5 +1,6 @@
 ﻿#include "Game3D.h"
 #include "GameCamera3D.h"
+#include "CombatPace.h"
 #include "EnemyFlight.h"
 #include "EnemyAim.h"
 #include <algorithm>
@@ -464,9 +465,9 @@ void Game3D::startWave() {
     obstacles.clear();
     nextAttacker = 0;
     attackWave = 0;
-    enemyFireClock = 3.8f;
-    diveClock = 5.f;
-    const int cycle = difficultyCycle(*this);
+    const CombatPace pace(*this);
+    enemyFireClock = 3.8f / pace.speed;
+    diveClock = 5.f / pace.speed;
     formationSide = rogueMode ? (profile.difficulty == Difficulty::Hard ? 6 : 5) : std::clamp(wave + 3, 4, 5);
     // En cada bloque de cinco combates, las tres primeras figuras alternan
     // el cuadrado y los dos volúmenes. La flecha y la escalera cierran el bloque.
@@ -497,8 +498,8 @@ void Game3D::startWave() {
                 enemy.column = column;
                 enemy.layer = layer;
                 enemy.type = row == formationSide - 1 ? 1 : 0;
-                enemy.hp = enemy.maxHp = rogueMode ? 1 + std::min(cycle / 2, 7) +
-                    (enemy.type == 1 ? 1 + std::min(cycle / 3, 4) : 0) : wave == 3 && enemy.type == 1 ? 2 : 1;
+                enemy.hp = enemy.maxHp = rogueMode ? pace.hull(enemy.type == 1) :
+                    wave == 3 && enemy.type == 1 ? 2 : 1;
                 const auto slot = rogueMode ? flight::formationSlot(formationShape, row, column, formationSide, layer) :
                                               flight::classicFormationSlot(formationShape, row, column, formationSide);
                 enemy.slot = {slot.x, slot.y};
@@ -548,7 +549,7 @@ void Game3D::startBoss() {
     obstacles.clear();
     enemyFireClock = 3.5f;
     bossOrbit = 0;
-    if (rogueMode) bossMaxHealth = 36 + 18 * std::min(difficultyCycle(*this), 18);
+    if (rogueMode) bossMaxHealth = CombatPace(*this).bossHull();
     bossHealth = bossMaxHealth;
     Enemy boss;
     boss.id = nextId++;
@@ -591,13 +592,20 @@ void Game3D::placeOnOrbit() {
 void Game3D::updateBossWave(const BossOrbit& beforeMove, float dt) {
     auto& boss = enemies.front();
     if (!boss.alive) return;
-    const float speed = profile.difficulty == Difficulty::Hard ? 11.5f : 10.f;
+    const CombatPace pace(*this);
+    const float speed = 10.f * pace.speed;
     const float travelTime = (BossWave::EndRadius - BossWave::StartRadius) / speed;
+    const float restTime = BossWave::RestTime / pace.speed;
+    const auto fireVolley = [&] {
+        const int spread = bossHealth <= bossMaxHealth / 2 ? 2 : 1;
+        for (int shot = -spread; shot <= spread; ++shot)
+            fireEnemy(boss, shot * 1.2f, shot % 2 == 0 ? 0.f : .7f);
+    };
     float elapsed = 0;
     while (elapsed < dt) {
         const auto wavePhase = bossWave.phase;
         const float duration = wavePhase == BossWavePhase::Warning ? BossWave::WarningTime :
-                               wavePhase == BossWavePhase::Expanding ? travelTime : BossWave::RestTime;
+                               wavePhase == BossWavePhase::Expanding ? travelTime : restTime;
         const float step = std::min(dt - elapsed, duration - bossWave.age);
         const float newAge = bossWave.age + step;
         if (wavePhase == BossWavePhase::Expanding) {
@@ -612,14 +620,10 @@ void Game3D::updateBossWave(const BossOrbit& beforeMove, float dt) {
                 damage(22.f);
             }
             bossWave.radius = front;
-        } else if (wavePhase == BossWavePhase::Rest &&
-                   bossWave.age < BossWave::AimedShotTime && newAge >= BossWave::AimedShotTime) {
-            // Después del pulso hay una única salva dirigida. La nave puede
-            // esquivarla por azimut antes de recolocarse para el siguiente aviso.
-            const int spread = bossHealth <= bossMaxHealth / 2 ? 2 : 1;
-            for (int shot = -spread; shot <= spread; ++shot)
-                fireEnemy(boss, shot * 1.2f, shot % 2 == 0 ? 0.f : .7f);
         }
+        // A partir de amenaza 2 también dispara mientras se expande la onda.
+        if (pace.aimsDuring(wavePhase) && bossWave.age < BossWave::AimedShotTime && newAge >= BossWave::AimedShotTime)
+            fireVolley();
         elapsed += step;
         bossWave.age = newAge;
         if (newAge < duration) break;
@@ -633,7 +637,7 @@ void Game3D::updateBossWave(const BossOrbit& beforeMove, float dt) {
             bossWave.pattern = next;
         }
     }
-    const bool aiming = bossWave.phase == BossWavePhase::Rest && bossWave.age < BossWave::AimedShotTime;
+    const bool aiming = pace.aimsDuring(bossWave.phase) && bossWave.age < BossWave::AimedShotTime;
     boss.phase = bossWave.phase == BossWavePhase::Warning || aiming ? EnemyPhase::Warning : EnemyPhase::Formation;
 }
 
@@ -778,13 +782,15 @@ float Game3D::moveLateral(float command,float topSpeed,float dt) {
     const float frameTime=dt;
     float travel=0.f;
     if (v*command<0.f) {
-        const float stopTime=std::abs(v)/(6.f*topSpeed*std::abs(command));
+        // Frenar mientras subimos debe dejar el mismo margen lateral que frenar en horizontal.
+        const float deceleration = topSpeed / LateralBrakeTime;
+        const float stopTime = std::abs(v) / deceleration;
         const float step=std::min(dt,stopTime);
-        v=step>=stopTime ? 0.f : v+std::copysign(6.f*topSpeed*std::abs(command)*step,command);
+        v=step>=stopTime ? 0.f : v+std::copysign(deceleration*step,command);
         travel=.5f*(initial+v)*step;
         dt-=step;
         // Margen para soltar el contramando con la nave parada.
-        if (v==0.f) lateralBrakePause=.10f;
+        if (v==0.f) lateralBrakePause=ReverseDelay;
     }
     const float dwell=std::min(dt,lateralBrakePause);
     lateralBrakePause-=dwell;
@@ -821,7 +827,7 @@ void Game3D::movePlayer(const Input& input, float dt) {
         dx /= length;
         dz /= length;
     }
-    const float flightSpeed = rogueMode ? std::min(9.5f, 6.f * (1.f + .08f * modulePower(ModuleType::Engine))) : 6.f;
+    const float flightSpeed = flightSpeedLimit();
     const float right = moveLateral(dx,flightSpeed,dt);
     const float rise = rogueMode ? integrateThruster(flightVelocity.z, dz*flightSpeed, flightSpeed, dt) : dz*flightSpeed*dt;
     if (usesOrbit()) {
@@ -872,7 +878,7 @@ bool Game3D::fireEnemy(const Enemy& enemy, float offsetX, float offsetZ) {
     const float dz = playerZ + offset.z - origin.z;
     if (!isBoss && !enemyAim::facesTarget(enemy.forward, {dx, dy, dz})) return false;
     if (!isBoss && formationOrbit() && !enemyAim::clearShot(enemy,{player.x,player.y,playerZ},enemies)) return false;
-    const float travel = std::sqrt(dx * dx + dy * dy + dz * dz) / EnemyShotSpeed;
+    const float travel = std::sqrt(dx * dx + dy * dy + dz * dz) / CombatPace(*this).shotSpeed();
     if (travel < .001f) return false;
     Bullet shot;
     shot.id = nextId++;
@@ -889,7 +895,8 @@ bool Game3D::fireEnemy(const Enemy& enemy, float offsetX, float offsetZ) {
 }
 
 void Game3D::moveEnemies(float dt) {
-    const float speedScale = rogueMode ? 1.f + .07f * std::min(difficultyCycle(*this), 8) : 1.f;
+    const CombatPace pace(*this);
+    const float speedScale = pace.speed;
     const bool orbitalFormation = formationOrbit();
     const float launchStagger = orbitalFormation ? flight::OrbitalLaunchStagger : flight::LaunchStagger;
     for (auto& enemy : enemies) {
@@ -955,7 +962,7 @@ void Game3D::moveEnemies(float dt) {
                 heading = formationOrbit() ? FlightVector{player.x-enemy.pos.x,player.y-enemy.pos.y,playerZ-enemy.z} :
                                              FlightVector{0,-1,0};
             }
-            enemyAim::turnHull(enemy, dt, heading);
+            enemyAim::turnHull(enemy, dt * speedScale, heading);
         }
     }
     if (orbitalFight()) return; // El jefe orbital alterna pulso y salva en su propio reloj.
@@ -967,9 +974,8 @@ void Game3D::moveEnemies(float dt) {
     }
     enemyFireClock -= dt;
     if (enemyFireClock <= 0) {
-        // Una pareja dispara desde dos posiciones reales de la formación. Guardamos
-        // el punto de partida antes de girar el turno para no contar dos veces al último rival.
-        int attackersLeft = rogueMode && stage == Stage::Combat && profile.difficulty == Difficulty::Hard ? 2 : 1;
+        // Un solo recorrido evita contar dos veces a la última nave de la formación.
+        int attackersLeft = pace.shooters();
         const std::size_t firstAttacker = nextAttacker;
         for (std::size_t offset = 0; offset < enemies.size() && attackersLeft > 0; ++offset) {
             const std::size_t index = (firstAttacker + offset) % enemies.size();
@@ -987,8 +993,7 @@ void Game3D::moveEnemies(float dt) {
             nextAttacker = static_cast<int>((index + 1) % enemies.size());
             --attackersLeft;
         }
-        enemyFireClock = stage == Stage::Boss ? 1.9f : 2.6f - wave * .3f;
-        if (rogueMode) enemyFireClock = std::max(.8f, enemyFireClock / (1.f + .1f * difficultyCycle(*this)));
+        enemyFireClock = rogueMode ? pace.volleyInterval() : stage == Stage::Boss ? 1.9f : 2.6f - wave * .3f;
     }
     if (stage != Stage::Combat) return;
     // Deja tiempo para ver cómo recuperan sus puestos antes de otro aviso.
@@ -1127,7 +1132,12 @@ void Game3D::moveObstacles(float dt) {
 
 void Game3D::resolveContacts(float dt) {
     enum class Kind { ShotEnemy, ShotPlayer, EnemyPlayer, ObstaclePlayer };
-    struct Contact { float time; Kind kind; int first, second, id; };
+    struct Contact {
+        float time;
+        Kind kind;
+        int first, second, id;
+        float shotFraction = 0.f; // El tramo del proyectil puede ser más corto que el paso.
+    };
     std::vector<Contact> contacts;
     for (int index = 0; index < static_cast<int>(bullets.size()); ++index) {
         const auto& bullet = bullets[index];
@@ -1143,7 +1153,7 @@ void Game3D::resolveContacts(float dt) {
                 const float endZ = enemy.previousZ + (enemy.z - enemy.previousZ) * activeFraction;
                 const float hit = enemyHitTime(bullet.previous, bullet.pos, bullet.previousZ, bullet.z,
                     enemy, end, endZ, bullet.radius);
-                if (hit >= 0) contacts.push_back({hit * activeFraction, Kind::ShotEnemy, index, other, enemy.id});
+                if (hit >= 0) contacts.push_back({hit * activeFraction, Kind::ShotEnemy, index, other, enemy.id, hit});
             }
         } else if (respawn == 0) {
             const Vec2 end{previousPlayer.x + (player.x - previousPlayer.x) * activeFraction,
@@ -1189,7 +1199,11 @@ void Game3D::resolveContacts(float dt) {
                 if (sibling.ally && sibling.salvo == bullet.salvo) sibling.salvoHit = true;
             enemy.hp = std::max(0, enemy.hp - bullet.damage);
             enemy.hitFlash = .12f;
-            addEffect(bullet.pos, bullet.z, false, enemy.hp == 0 ? .9f : .35f);
+            const float t = contact.shotFraction;
+            const Vec2 impact{bullet.previous.x + t * (bullet.pos.x - bullet.previous.x),
+                              bullet.previous.y + t * (bullet.pos.y - bullet.previous.y)};
+            const float impactZ = bullet.previousZ + t * (bullet.z - bullet.previousZ);
+            addEffect(impact, impactZ, false, enemy.hp == 0 ? .9f : .35f);
             if (enemy.type == 2) bossHealth = enemy.hp;
             if (enemy.hp != 0) continue;
             enemy.alive = false;

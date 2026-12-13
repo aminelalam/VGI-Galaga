@@ -1,5 +1,6 @@
 ﻿#include "pch.h"
 #include "Renderer2D.h"
+#include "CombatPace.h"
 #include "OffscreenContacts.h"
 #include <glm/gtc/type_ptr.hpp>
 #include "DemoMenuLayout.h"
@@ -442,12 +443,12 @@ void Renderer2D::bossWaveBar(const Game3D& g) {
 }
 
 void Renderer2D::cockpitRadar(const Game3D& g,const Enemy* aligned) {
-    constexpr float cx=105.f, cy=579.f, r=52.f, range=36.f;
+    constexpr float cx=110.f, cy=556.f, r=64.f, range=32.f;
     const Color grid{.23f,.58f,.64f,.65f}, ink{.77f,.97f,.99f};
-    glow(cx,cy,r*1.35f,{.006f,.03f,.055f,.95f});
+    glow(cx,cy,r*1.46f,{.006f,.03f,.055f,.98f});
     circle(cx,cy,r,grid,1.3f); circle(cx,cy,r*.5f,{.24f,.44f,.53f,.52f});
     line(cx-r,cy,cx+r,cy,1,grid); line(cx,cy-r,cx,cy+r,1,grid);
-    text("RADAR",cx,cy-r-17,9,ink,true);
+    text("RADAR",cx,cy-r-19,10,ink,true);
     const auto axes=g.shipAxes();
     auto contact=[&](FlightVector world, bool gate, bool threat) {
         const auto v=axes.toLocal(world.x-g.player.x,world.y-g.player.y,world.z-g.playerZ);
@@ -455,13 +456,13 @@ void Renderer2D::cockpitRadar(const Game3D& g,const Enemy* aligned) {
         const float scale=(r-9.f)/std::max(range,std::hypot(v.x,v.y));
         const float x=cx+v.x*scale, y=cy-v.y*scale;
         const float z=std::clamp(v.z*scale,-7.f,7.f);
-        const Color color=gate ? Color{.29f,1.f,.87f} : threat ? Color{1.f,.47f,.20f} : Color{.94f,.78f,.42f};
+        const Color color=gate ? Color{.29f,1.f,.87f} : threat ? Color{1.f,.47f,.20f} : Color{.58f,.81f,.91f};
         if (std::abs(z)>1.f) line(x,y,x,y-z,1,color);
         if (gate) {
             line(x-4,y-z,x,y-z-4,1.6f,color); line(x,y-z-4,x+4,y-z,1.6f,color);
             line(x+4,y-z,x,y-z+4,1.6f,color); line(x,y-z+4,x-4,y-z,1.6f,color);
         } else {
-            const float size=threat ? 4.f : 3.f;
+            const float size=threat ? 3.5f : 2.25f;
             quad(x-size*.5f,y-z-size*.5f,size,size,color);
         }
         return Vec2{x,y-z};
@@ -480,20 +481,20 @@ void Renderer2D::cockpitRadar(const Game3D& g,const Enemy* aligned) {
     if (targetMark) {
         // Pintar al final evita que otro contacto del bloque tape el blanco de la mira.
         const Color lockColor{1.f,.82f,.30f};
-        circle(targetMark->x,targetMark->y,6.f,{.035f,.055f,.075f},3.8f);
-        circle(targetMark->x,targetMark->y,6.f,lockColor,1.7f);
-        quad(targetMark->x-1.6f,targetMark->y-1.6f,3.2f,3.2f,{1.f,.99f,.84f});
+        circle(targetMark->x,targetMark->y,5.f,{.015f,.033f,.05f},3.5f);
+        circle(targetMark->x,targetMark->y,5.f,lockColor,1.6f);
+        quad(targetMark->x-1.5f,targetMark->y-1.5f,3.f,3.f,{1.f,.97f,.65f});
     }
     constexpr float barY=650.f;
-    text("DERIVA",cx,634,8,ink,true);
-    line(cx-39,barY,cx+39,barY,1,grid);
-    line(cx,barY-2,cx,barY+2,1,grid);
-    const float top=std::min(9.5f,6.f*(1.f+.08f*g.modulePower(ModuleType::Engine)));
-    const float mark=cx+39.f*std::clamp(g.flightVelocity.x/top,-1.f,1.f);
-    quad(mark-1.5f,barY-3,3,6,ink);
+    text("DERIVA",cx,630,9,ink,true);
+    line(cx-48,barY,cx+48,barY,1.5f,grid);
+    line(cx,barY-4,cx,barY+4,1.25f,grid);
+    const float mark=cx+48.f*std::clamp(g.flightVelocity.x/g.flightSpeedLimit(),-1.f,1.f);
+    if (std::abs(mark-cx)>1.f) line(cx,barY,mark,barY,2.5f,{.24f,.83f,.96f});
+    quad(mark-1.75f,barY-4,3.5f,8,ink);
     if (std::abs(g.lateralThrust)>.01f) {
-        const float port=cx+(g.lateralThrust>0.f ? -46.f : 46.f);
-        quad(port-2,barY-3,4,6,{.23f,.85f,1.f});
+        const float port=cx+(g.lateralThrust>0.f ? -56.f : 56.f);
+        quad(port-2,barY-4,4,8,{.23f,.85f,1.f});
     }
 }
 
@@ -595,8 +596,8 @@ void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,const E
         text("DIFICULTAD",380,168,13,muted,true);
         button(ui::difficultyButton(0),"NORMAL",hard ? muted : cyan,16,!hard);
         button(ui::difficultyButton(1),u8"DIFÍCIL",hard ? yellow : muted,16,hard);
-        text(hard ? "PRIMERA OLEADA DE 5 X 5 NAVES. HASTA DOS DISPARAN A LA VEZ." :
-            "PRIMERA OLEADA DE 4 X 4 NAVES. DISPARAN DE UNA EN UNA.",640,205,13,whiteC,true);
+        text(hard ? u8"AMENAZA 2. NAVES MÁS RESISTENTES Y HASTA DOS DISPAROS POR SALVA." :
+            "AMENAZA 1. LAS NAVES EMPIEZAN DISPARANDO DE UNA EN UNA.",640,205,13,whiteC,true);
         for (int i = 0; i < 3; ++i) {
             const auto card = ui::shipCard(i);
             const float center = card.x + card.w / 2;
@@ -773,8 +774,15 @@ void Renderer2D::overlay(const Game3D& g,int width,int height,Vec2 sight,const E
         if (g.stageTime < 2.5f && g.phase == Phase::Playing && !g.orbitalFight()) {
             const char* approach = g.stage == Stage::Evasion ? "ATRAVIESA LAS MARCAS AZULES" :
                 g.stage == Stage::Boss ? u8"ACORAZADO EN APROXIMACIÓN" : u8"CONTACTOS EN APROXIMACIÓN";
-            if (g.rogueMode && g.level > 1 && (g.level - 1) % 4 == 0) {
-                text("NUEVO CICLO   /   AMENAZA " + std::to_string(g.threatCycle()),640,86,13,yellow,true);
+            if (g.rogueMode && g.stage == Stage::Combat && g.level > 1) {
+                const CombatPace pace(g);
+                std::ostringstream line;
+                if (g.wave == 1) line << "NUEVO CICLO   /   ";
+                line << "VELOCIDAD +" << int(std::round((pace.speed-1.f)*100.f))
+                     << "%   /   SALVAS CADA " << std::fixed << std::setprecision(1) << pace.volleyInterval() << " S";
+                auto message = line.str();
+                std::replace(message.begin(),message.end(),'.',',');
+                text(message,640,86,12,yellow,true);
             } else {
                 text(approach,640,86,11,yellow,true);
             }

@@ -178,7 +178,7 @@ void checkFlightDynamics() {
     check(continuous && inverted && closed, "both orbital arenas traverse both poles and return from inverted flight with continuous pilot axes");
     check(physicalLatitude, "boss pulse latitude matches the ship's physical height throughout a full orbit");
 
-    bool coasts = true, brakes = true, stable = true;
+    bool coasts = true, brakes = true, stable = true, preciseStop = true;
     for (int rate : {30,60,120}) {
         Game3D game;
         game.startRun(12);
@@ -196,6 +196,14 @@ void checkFlightDynamics() {
         auto stopped=reversed;
         while (stopped.flightVelocity.x>0.f) stopped.update(left,1.f/rate);
         const float stopPosition=stopped.formationOffset.x;
+        auto diagonalBrake = game;
+        Input upLeft = left;
+        upLeft.up = true;
+        const float startDiagonal = diagonalBrake.formationOffset.x;
+        for (int i=0; i<rate/5; ++i) diagonalBrake.update(upLeft,1.f/rate);
+        preciseStop &= std::abs(stopPosition-start-.375f)<.001f &&
+            std::abs(diagonalBrake.formationOffset.x-startDiagonal-.375f)<.001f &&
+            diagonalBrake.flightVelocity.x==0.f;
         stopped.update({},1.f/rate);
         brakes &= stopped.flightVelocity.x==0.f && stopped.formationOffset.x==stopPosition;
         for (int i=1;i<rate/2;++i) {
@@ -206,6 +214,7 @@ void checkFlightDynamics() {
                   reversed.flightVelocity.x < -5.5f && reversed.formationOffset.x < start;
     }
     check(coasts && brakes && stable, "thrust, coasting and counter-thrust preserve momentum and stopping distance at 30, 60 and 120 Hz");
+    check(preciseStop, "braking from six units per second stops after 0.375 units even during a climb");
 
     bool ramp = true, stop = true, reverse = true, diagonal = true, frozen = true;
     for (bool boss : {false,true}) for (int rate : {30,60,120}) {

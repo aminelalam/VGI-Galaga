@@ -84,8 +84,7 @@ inline Vec2 dodge(const Game3D& game, Vec2 preferred) {
 
 inline float lateralControl(const Game3D& game,float gap) {
     const float v=game.flightVelocity.x;
-    const float top=std::min(9.5f,6.f*(1.f+.08f*game.modulePower(ModuleType::Engine)));
-    const float stopping=v*v/(12.f*top)+std::abs(v)*Game3D::Step+.045f;
+    const float stopping=.5f*v*v*Game3D::LateralBrakeTime/game.flightSpeedLimit()+std::abs(v)*Game3D::Step+.045f;
     if (std::abs(v)>.001f && (gap*v<=0.f || std::abs(gap)<=stopping))
         return v>0.f ? -1.f : 1.f;
     return float(gap>.055f)-float(gap<-.055f);

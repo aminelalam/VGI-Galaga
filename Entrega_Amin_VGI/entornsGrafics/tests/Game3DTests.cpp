@@ -78,6 +78,93 @@ void checkEvasion(Game3D game) {
 #include "OrbitChecks.h"
 #include "BossAttackChecks.h"
 
+// Medir la simulación con entradas normales en lugar de repetir las fórmulas
+// de dificultad en las pruebas. Se omiten los sectores anteriores al que se mide.
+void checkCombatProgression() {
+    auto sector = [](int level) {
+        Game3D game;
+        game.startRun(1);
+        if (level > 1) {
+            game.level = level - 1;
+            game.phase = Phase::Upgrade;
+            game.skipUpgrade();
+        }
+        return game;
+    };
+    struct Sample {
+        float speed = 0, firstShot = 0, interval = 0, firstDive = 0;
+        int shooters = 0, basic = 0, armoured = 0;
+    };
+    auto observe = [&](int level) {
+        auto g = sector(level);
+        Sample s;
+        for (const auto& enemy : g.enemies) {
+            if (enemy.type == 0) s.basic = enemy.hp;
+            else s.armoured = enemy.hp;
+        }
+        int lastId = -1;
+        for (int tick = 0; tick < 8 * 60 && (!s.firstDive || !s.interval); ++tick) {
+            g.update({});
+            for (const auto& b : g.bullets) {
+                if (b.ally || b.id <= lastId) continue;
+                lastId = b.id;
+                if (s.firstShot == 0) {
+                    s.firstShot = g.stageTime;
+                    s.speed = std::hypot(b.velocityX,b.velocityY,b.velocityZ);
+                }
+                if (s.firstShot == g.stageTime) ++s.shooters;
+                else if (s.interval == 0) s.interval = g.stageTime - s.firstShot;
+            }
+            for (const auto& e : g.enemies)
+                if (!s.firstDive && e.phase == EnemyPhase::Diving) s.firstDive = g.stageTime;
+        }
+        return s;
+    };
+    auto previous = observe(1);
+    check(previous.basic == 1 && previous.armoured == 2 && previous.shooters == 1 &&
+          std::abs(previous.speed-8.f)<.01f && std::abs(previous.interval-2.3f)<.03f,
+          "normal opening keeps the original hull and firing cadence");
+    bool faster = true, tougher = true;
+    for (int level : {2,5,6,9,10,13}) {
+        const auto now = observe(level);
+        faster &= now.firstDive > 0 && now.firstDive < previous.firstDive &&
+                  now.firstShot < previous.firstShot && now.speed > previous.speed &&
+                  now.interval > 0 && now.interval < previous.interval;
+        tougher &= now.armoured > previous.armoured && now.basic >= previous.basic &&
+                   (level%4 != 1 || now.basic > previous.basic);
+        previous = now;
+    }
+    check(faster, "successive formations dive earlier, fire sooner and launch faster shots more often");
+    check(tougher && previous.shooters == 3, "new cycles reinforce the hulls and reach three distinct shooters");
+    const auto late = observe(999997);
+    check(late.basic <= 11 && late.armoured <= 17 && late.speed <= 15.01f &&
+          late.interval >= .89f && late.shooters == 3, "late formations keep bounded hull, speed and volley rate");
+
+    for (float dt : {1.f/30,1.f/60,1.f/120}) {
+        float previousPeriod = 100;
+        int lastHull = 0;
+        bool rising = true;
+        for (int level : {4,8,12,16,20,24,28}) {
+            auto g = sector(level);
+            int lastId = -1, shots = 0;
+            float warning = 0;
+            while (g.stageTime < 8 && g.bossWave.pattern == BossWavePattern::EquatorialBelt &&
+                   g.phase == Phase::Playing) {
+                g.update({}, dt);
+                if (!warning && g.bossWave.phase == BossWavePhase::Expanding) warning = g.stageTime;
+                for (const auto& b : g.bullets)
+                    if (!b.ally && b.id > lastId) { ++shots; lastId = b.id; }
+            }
+            rising &= g.bossMaxHealth > lastHull && g.bossMaxHealth <= 360 &&
+                      g.bossWave.pattern == BossWavePattern::PolarCaps && g.stageTime < previousPeriod &&
+                      std::abs(warning-BossWave::WarningTime) <= dt+.001f && shots == (level==4 ? 3 : 6);
+            previousPeriod = g.stageTime;
+            lastHull = g.bossMaxHealth;
+        }
+        check(rising, "each orbital boss speeds up without losing the warning or duplicating a volley across steps");
+    }
+}
+
 void checkRoguelike() {
     auto clearSector = [](Game3D& game) {
         // Fixture de transicion: las partidas naturales se comprueban al final.
@@ -391,8 +478,8 @@ void checkRoguelike() {
                   "both modes reach the cockpit on sector three with different survival times");
         }
     }
-    check(normal.bossMaxHealth == 36 && hard.bossMaxHealth == 54 && hard.stage == Stage::Boss,
-          "first boss has 36 hull on normal and 54 on hard");
+    check(normal.bossMaxHealth == 64 && hard.bossMaxHealth == 120 && hard.stage == Stage::Boss,
+          "first orbital boss has 64 hull on normal and 120 on hard");
     clearSector(hard);
     hard.skipUpgrade();
     check(hard.level == 5 && hard.threatCycle() == 3 && hard.remaining() == 36,
@@ -446,6 +533,7 @@ int main() {
         checkBossOrbit();
         checkFlightDynamics();
         checkBossAttacks();
+        checkCombatProgression();
         Game3D game;
         game.reset();
         check(game.wave == 1 && game.stage == Stage::Combat && game.remaining() == 16 && game.lives == 3, "fresh campaign starts with sixteen enemies and three lives");
@@ -506,6 +594,25 @@ int main() {
         check(game.kills == 0, "shots visibly beyond the wing collider remain misses");
         check(Game3D::hitTime3D({0, -2}, {0, 2}, 2, 2, {0, 0}, {0, 0}, 0, 0, .46f) < 0, "projected overlap alone is not collision");
         check(Game3D::hitTime3D({0, 0}, {0, 0}, -2, 2, {0, 0}, {0, 0}, 0, 0, .46f) >= 0, "fast vertical paths use swept contact");
+        // El disparo caduca a mitad del paso. El destello debe quedar en el
+        // primer contacto, no en el extremo de la trayectoria recortada.
+        game.startRun(1);
+        game.enemies.resize(1);
+        auto& target = game.enemies.front();
+        target.phase = EnemyPhase::Formation;
+        target.timer = 0;
+        target.slot = target.pos = target.previous = {0, 7};
+        target.slotZ = target.z = target.previousZ = 0;
+        target.hp = 2;
+        Bullet shortShot;
+        shortShot.pos = {0, 7};
+        shortShot.z = -1.f;
+        shortShot.velocityZ = Game3D::PlayerShotSpeed;
+        shortShot.ttl = Game3D::Step * .5f;
+        game.bullets = {shortShot};
+        game.update({});
+        check(game.sparks.size()==1 && std::abs(game.sparks.front().z + target.radius + shortShot.radius)<.0001f,
+            "impact sparks use the swept hit position even if a projectile expires during the step");
 
         game = fixture();
         game.selectWeapon(1);

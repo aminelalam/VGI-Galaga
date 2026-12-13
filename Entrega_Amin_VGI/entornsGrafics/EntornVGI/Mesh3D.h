@@ -13,6 +13,7 @@ struct MeshVertex {
     glm::vec2 uv;
     glm::vec4 color;
     glm::vec2 surface{1.f, 1.f}; // Specular gain and shininess relative to the GL-6 material.
+    float wingSide = 0.f; // -1 / +1 para las piezas articuladas del acorazado.
 };
 
 class Mesh3D {
@@ -23,7 +24,7 @@ public:
     void upload(const std::vector<MeshVertex>& vertices);
     void loadObj(const std::filesystem::path& path);
     void draw() const;
-    // Inspects actual GPU storage and all five VAO attributes; restores bindings.
+    // Inspects actual GPU storage and all VAO attributes; restores bindings.
     bool verifyGpu() const;
     // Call while the owning OpenGL context is current.
     void release();

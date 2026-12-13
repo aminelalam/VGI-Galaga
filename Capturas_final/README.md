@@ -18,6 +18,8 @@ La pirámide más grande de la demo reúne 52 enemigos en tres alturas. [Ver la 
 
 Antes de despegar puedes alternar entre Normal y Difícil. En Difícil empiezas con 36, 44 o 52 enemigos según la figura y pueden disparar dos por salva si tienen línea de tiro. El indicador de amenaza comienza en 2 y sube a 3 tras derrotar al primer jefe. [Ver el modo difícil en vuelo](35-modo-dificil.png)
 
+En el [sector 5 de Normal](70-ritmo-segunda-vuelta.png) comienza la segunda vuelta. El aviso indica que las naves se mueven un 19 % más rápido que en el sector 1 y que disparan una salva cada 1,9 s.
+
 En el [hangar](04-hangar-original.png) puedes ver la nave elegida y cambiarle la pintura. El verificador abre las nueve pinturas para comparar el resultado. En la galería aparecen [Ion Cian](05-skin-1.png), [Amatista](05-skin-4.png), [Supernova](05-skin-8.png) y [la pintura equipada](11-hangar-equipped.png). Las [mallas de frente](32-original-geometry.png) y [en ángulo](33-original-geometry-side.png) muestran la forma de las naves con su geometría original.
 
 ## Mejoras y ranuras
@@ -59,6 +61,10 @@ Después de las tres primeras formaciones vuelven la flecha y la escalera. Aquí
 El piloto automático atraviesa el [tramo de asteroides del sector 3](21-level-3.png) y combate con los jefes de los [sectores 8](21-level-8.png) y [12](21-level-12.png). Otra partida empieza con la nave inmóvil para comprobar la [pantalla de derrota](34-natural-defeat.png). El HUD también se comprueba en [formato 4:3](31-final-combat-4x3.png).
 
 Para ver la regeneración se parte de una nave con 35 puntos de vida. La [primera captura](12-health-damaged.png) muestra la espera tras el impacto. La [segunda](13-health-regenerating.png) muestra la vida recuperándose después de cinco segundos.
+
+## Cómo avisa el jefe
+
+La cámara se mantiene fija. Compara las alas [al empezar el aviso](68-alas-reposo.png) y [tras 1,50 segundos de carga](69-alas-carga.png). El centro del casco permanece en su sitio mientras suben las dos alas. Cuando se expande la onda, vuelven a bajar.
 
 ## Sorteo de pinturas
 
