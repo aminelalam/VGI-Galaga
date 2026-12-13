@@ -232,6 +232,7 @@ void Game3D::startSector() {
     flightVelocity = {};
     lateralBrakePause = lateralThrust = 0.0f;
     orbitVelocity = {};
+    orbitBrakePause = {};
     sparks.clear();
     if (position == 2) {
         startEvasion();
@@ -1068,21 +1069,19 @@ void moveWithin(float& position, float step, float& velocity, float low, float h
         velocity = 0;
     }
 }
-}
 
-float Game3D::moveLateral(float command, float topSpeed, float dt) {
-    float& v = flightVelocity.x;
-    lateralThrust = 0.0f;
+// Tanto el desplazamiento lateral como el giro necesitan contramando para frenar.
+// Devuelve lo recorrido en este paso, en unidades de juego o en radianes.
+float moveWithInertia(float& v, float& brakePause, float command, float topSpeed, float dt) {
     if (command == 0.0f) {
-        lateralBrakePause = 0.0f;
+        brakePause = 0.0f;
         return v * dt;
     }
     const float initial = v;
-    const float frameTime = dt;
     float travel = 0.0f;
     if (v * command < 0.0f) {
-        // Frenar mientras subimos debe dejar el mismo margen lateral que frenar en horizontal.
-        const float deceleration = topSpeed / LateralBrakeTime;
+        // El freno conserva su potencia aunque haya una segunda tecla pulsada.
+        const float deceleration = topSpeed / Game3D::LateralBrakeTime;
         const float stopTime = std::abs(v) / deceleration;
         const float step = std::min(dt, stopTime);
         v = v + std::copysign(deceleration * step, command);
@@ -1093,19 +1092,27 @@ float Game3D::moveLateral(float command, float topSpeed, float dt) {
         dt -= step;
         // Margen para soltar el contramando con la nave parada.
         if (v == 0.0f) {
-            lateralBrakePause = ReverseDelay;
+            brakePause = Game3D::ReverseDelay;
         }
     }
-    const float dwell = std::min(dt, lateralBrakePause);
-    lateralBrakePause -= dwell;
+    const float dwell = std::min(dt, brakePause);
+    brakePause -= dwell;
     dt -= dwell;
     if (dt > 0.0f && std::abs(v) < std::abs(command) * topSpeed) {
         travel += integrateThruster(v, command * topSpeed, topSpeed, dt);
     } else {
         travel += v * dt;
     }
-    if (frameTime > 0.0f) {
-        lateralThrust = std::clamp((v - initial) / (4.0f * topSpeed * frameTime), -1.0f, 1.0f);
+    return travel;
+}
+}
+
+float Game3D::moveLateral(float command, float topSpeed, float dt) {
+    lateralThrust = 0.0f;
+    const float initial = flightVelocity.x;
+    const float travel = moveWithInertia(flightVelocity.x, lateralBrakePause, command, topSpeed, dt);
+    if (dt > 0.0f) {
+        lateralThrust = std::clamp((flightVelocity.x - initial) / (4.0f * topSpeed * dt), -1.0f, 1.0f);
     }
     return travel;
 }
@@ -1123,6 +1130,7 @@ void Game3D::movePlayer(const Input& input, float dt) {
             flightVelocity = {};
             lateralBrakePause = lateralThrust = 0.0f;
             orbitVelocity = {};
+            orbitBrakePause = {};
         }
         return;
     }
@@ -1143,11 +1151,21 @@ void Game3D::movePlayer(const Input& input, float dt) {
     if (usesOrbit()) {
         const bool block = formationOrbit();
         const float inputLength = std::max(1.0f, std::hypot(input.orbitSteer.x, input.orbitSteer.y));
-        const float turnScale = OrbitTurnSpeed / inputLength;
-        float yaw = input.orbitYaw +
-                    integrateThruster(orbitVelocity.x, input.orbitSteer.x * turnScale, OrbitTurnSpeed, dt);
-        float pitch = input.orbitPitch +
-                      integrateThruster(orbitVelocity.y, input.orbitSteer.y * turnScale, OrbitTurnSpeed, dt);
+        float yaw = moveWithInertia(orbitVelocity.x, orbitBrakePause.x, input.orbitSteer.x / inputLength,
+                                    OrbitTurnSpeed, dt);
+        float pitch = moveWithInertia(orbitVelocity.y, orbitBrakePause.y, input.orbitSteer.y / inputLength,
+                                      OrbitTurnSpeed, dt);
+        // Al cambiar de eje aún podemos llevar inercia en el anterior.
+        const float speed = std::hypot(orbitVelocity.x, orbitVelocity.y);
+        if (speed > OrbitTurnSpeed) {
+            const float scale = OrbitTurnSpeed / speed;
+            orbitVelocity.x *= scale;
+            orbitVelocity.y *= scale;
+            yaw *= scale;
+            pitch *= scale;
+        }
+        yaw += input.orbitYaw;
+        pitch += input.orbitPitch;
         if (block) {
             moveWithin(formationOffset.x, right, flightVelocity.x, -FormationStrafeLimit,
                        FormationStrafeLimit);
