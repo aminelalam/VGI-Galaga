@@ -37,4 +37,12 @@ Sigue el azul desde S hasta G. La [proyección de la cámara](https://github.com
 
 Con el piloto quieto en la primera salida de la semilla 1, el cambio máximo de dirección en 100 ms bajó de 104° a 39°. La duración de cada maniobra sigue siendo 7,70 s a velocidad base. Podéis abrir el [cálculo del tiempo](https://github.com/aminelalam/VGI-Galaga/blob/c567b3a943e15841d405b60028e9aa3ba189d618/Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L170) y la [prueba del giro](https://github.com/aminelalam/VGI-Galaga/blob/c567b3a943e15841d405b60028e9aa3ba189d618/Entrega_Amin_VGI/entornsGrafics/tests/EnemyFlightChecks.h#L124).
 
-El juego y sus pruebas corresponden a la [versión c567b3a](https://github.com/aminelalam/VGI-Galaga/commit/c567b3a943e15841d405b60028e9aa3ba189d618). Para reproducir las tres figuras de las naves, ejecuta `python docs/defensa/modelos.py` desde la raíz con NumPy y Pillow instalados. Las imágenes se guardan en `build/figuras`.
+## Salidas por arriba y por abajo
+
+Los enlaces del ejemplo apuntan a la [versión de la captura](https://github.com/aminelalam/VGI-Galaga/commit/c567b3a943e15841d405b60028e9aa3ba189d618). En la [versión jugable](../../TrabajoFinal/Galaga3D-TrabajoFinal-Windows.zip?raw=true), el prisma y la pirámide también pueden atacar por el techo o por la base. En el turno frontal, [attackFace](../../Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L248-L269) elige esa salida cuando el piloto está a 60° o más por encima o por debajo del plano XY. En la diapositiva 4 está a 54,1°, así que la fila sigue saliendo hacia −Y.
+
+[launchAttackLine](../../Entrega_Amin_VGI/entornsGrafics/EntornVGI/Game3D.cpp#L1431-L1498) elige la capa ocupada y una sola fila. [polarWaypoints](../../Entrega_Amin_VGI/entornsGrafics/EntornVGI/EnemyFlight.h#L353-L381) calcula la ruta vertical. Las cinco [pruebas de salida y regreso](../../Entrega_Amin_VGI/entornsGrafics/tests/EnemyFlightChecks.h#L90-L169) forman parte de las 239 comprobaciones de lógica.
+
+## Figuras de las naves
+
+Para reproducir las tres figuras de las naves, ejecuta `python docs/defensa/modelos.py` desde la raíz con NumPy y Pillow instalados. Las imágenes se guardan en `build/figuras`.

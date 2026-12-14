@@ -87,9 +87,88 @@ template <typename Check> void checkFormationShapes(Check check) {
           "five-combat rotation");
 }
 
+template <typename Check> void checkPolarAttacks(Check check) {
+    using namespace galaga;
+    const auto center = Game3D::FormationCenter;
+    const FlightVector demo{2.664406f, 2.601273f, 24.293726f};
+    const auto demoFace = flight::attackFace(demo, 0, true);
+    check(demoFace.y == -1 && demoFace.z == 0,
+          "the oblique prism example still launches towards minus Y");
+
+    bool directions = true, smooth = true, selection = true, takeoff = true;
+    for (int sign : {-1, 1}) {
+        const FlightVector pole{center.x, center.y, center.z + sign * Game3D::FormationMinRadius};
+        directions &= flight::attackFace(pole, 0, true).z == sign &&
+                      flight::attackFace(pole, 1, true).x == 1 &&
+                      flight::attackFace(pole, 2, true).x == -1 &&
+                      flight::attackFace(pole, 0, false).z == 0;
+        const auto route = flight::makeBlockRoute(pole, 0, false, true, sign * flight::LayerSpacing);
+        const FlightVector slot{center.x, center.y - flight::FormationHalfWidth, sign * flight::LayerSpacing};
+        for (int gate : {1, 6}) {
+            const auto v = flight::gateVelocity(route, gate);
+            const float direction = gate == 1 ? -1.0f : 1.0f;
+            const auto h = flight::coordinates(flight::dockingHandle(route, gate, direction, 4.0f));
+            const auto g = flight::coordinates(route.points[gate]);
+            const auto bezierV = direction * 4.0f * (h - g) / flight::JoinSeconds;
+            smooth &= v.x == 0 && v.y == 0 && v.z * sign * direction < 0 &&
+                      glm::distance(v, bezierV) < 0.0001f;
+        }
+        const auto target = flight::divePosition(route, slot, flight::DiveSeconds, true);
+        const auto dock = flight::returnPosition(route, slot, flight::ReturnSeconds, true);
+        smooth &= glm::distance(flight::coordinates(target), flight::coordinates(pole)) < 0.0001f &&
+                  glm::distance(flight::coordinates(dock), flight::coordinates(slot)) < 0.0001f;
+
+        for (bool removeOuter : {false, true}) {
+            Game3D game;
+            game.startRun(2);
+            game.invulnerable = 60.0f; // Durante la reaparición el piloto no actualiza la órbita.
+            game.orbit = BossOrbit{0.0f, sign * BossOrbit::MaxElevation, Game3D::FormationMinRadius};
+            const int outerLayer = 1 + sign;
+            if (removeOuter) {
+                for (auto& e : game.enemies) {
+                    if (e.layer == outerLayer) {
+                        e.alive = false;
+                    }
+                }
+            }
+            std::reverse(game.enemies.begin(), game.enemies.end());
+            int warned = 0;
+            for (int tick = 0; tick < 600 && warned == 0; ++tick) {
+                game.update({});
+                for (const auto& e : game.enemies) {
+                    if (e.phase == EnemyPhase::Warning) {
+                        ++warned;
+                        selection &= e.row == 0 && e.layer == (removeOuter ? 1 : outerLayer);
+                    }
+                }
+            }
+            selection &= warned == (removeOuter ? 2 : 5);
+            // Mover al piloto después del aviso no debe cambiar la cara de lanzamiento.
+            game.orbit = BossOrbit{0.0f, 0.0f, Game3D::FormationMinRadius};
+            bool flew = false;
+            for (int tick = 0; tick < 180 && !flew; ++tick) {
+                game.update({});
+                for (const auto& e : game.enemies) {
+                    if (e.phase == EnemyPhase::Diving && e.timer >= 0.12f) {
+                        const float rise = sign * (e.z - e.slotZ);
+                        takeoff &= rise > 0.0f && rise > std::hypot(e.pos.x - e.slot.x, e.pos.y - e.slot.y);
+                        flew = true;
+                    }
+                }
+            }
+            takeoff &= flew;
+        }
+    }
+    check(directions, "both poles use Z only for frontal attacks on formations with layers");
+    check(selection, "the outer occupied layer launches one line, including after clearing the roof or base");
+    check(takeoff, "the first movement stays vertical after the pilot moves during the warning");
+    check(smooth, "polar routes match gate velocities, visit the pilot and return to the original slot");
+}
+
 template <typename Check> void runEnemyFlightChecks(Check check) {
     using namespace galaga;
     checkFormationShapes(check);
+    checkPolarAttacks(check);
     Game3D game;
     game.startRun(1);     // Cuadrado del primer sector Normal.
     game.respawn = 90.0f; // Se observa una escuadra entera sin bajas por contacto.
@@ -158,6 +237,8 @@ template <typename Check> void runEnemyFlightChecks(Check check) {
     const Viewpoint viewpoints[]{{3.4f, -BossOrbit::MaxElevation, {}},
                                  {3.4f, 0.0f, {}},
                                  {3.4f, BossOrbit::MaxElevation, {}},
+                                 {0.78f, 1.06f, {}},
+                                 {-0.78f, -1.06f, {}},
                                  {0.0f, -0.45f, {}},
                                  {0.7f, -0.45f, {9.0f, -9.0f}}};
     for (unsigned seed : {2u, 8u}) {

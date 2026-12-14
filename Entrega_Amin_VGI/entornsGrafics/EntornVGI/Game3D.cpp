@@ -1440,10 +1440,21 @@ void Game3D::launchAttackLine() {
     if (orbital) {
         viewpoint = target;
     }
-    const auto face = flight::attackFace(viewpoint, group);
-    const auto across = face.right();
+    const auto face = flight::attackFace(viewpoint, group, layered);
+    auto edgeDirection = face;
     int layer = 0;
-    if (layered) {
+    if (face.z != 0) {
+        // El máximo de ±capa da el techo o la base que aún tiene naves.
+        // Dentro de esa capa sale una sola línea, la del borde que mira al piloto.
+        int outermost = -flight::VolumeLayers;
+        for (const auto& enemy : enemies) {
+            if (enemy.alive && enemy.phase == EnemyPhase::Formation && face.index(enemy) > outermost) {
+                outermost = face.index(enemy);
+                layer = enemy.layer;
+            }
+        }
+        edgeDirection = flight::horizontalFace(viewpoint);
+    } else if (layered) {
         std::array<bool, flight::VolumeLayers> occupied{};
         for (const auto& enemy : enemies) {
             if (enemy.alive && enemy.phase == EnemyPhase::Formation) {
@@ -1466,7 +1477,7 @@ void Game3D::launchAttackLine() {
         if (!enemy.alive || enemy.phase != EnemyPhase::Formation || enemy.layer != layer) {
             continue;
         }
-        const int index = face.index(enemy);
+        const int index = edgeDirection.index(enemy);
         if (index > edge) {
             edge = index;
             line.clear();
@@ -1479,6 +1490,7 @@ void Game3D::launchAttackLine() {
         return;
     }
     const bool descending = flight::departureEnd(group, exitRight) > 0;
+    const auto across = edgeDirection.right();
     std::sort(line.begin(), line.end(), [across, descending](const Enemy* a, const Enemy* b) {
         if (descending) {
             return across.index(*a) > across.index(*b);

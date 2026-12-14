@@ -215,15 +215,21 @@ inline AttackRoute prepareRoute(const std::array<Point3, 8>& points, int stepsPe
 }
 
 struct BlockFace {
-    int x, y; // Normal exterior de una de las cuatro caras verticales.
+    int x, y, z = 0;
     BlockFace right() const { return {-y, x}; }
-    int index(const Enemy& enemy) const { return x * enemy.column + y * enemy.row; }
+    int index(const Enemy& enemy) const {
+        return x * enemy.column + y * enemy.row + z * enemy.layer;
+    }
 };
 
-inline BlockFace attackFace(Point3 pilot, int group) {
+inline BlockFace horizontalFace(Point3 pilot) {
     const float dx = pilot.x - Game3D::FormationCenter.x;
     const float dy = pilot.y - Game3D::FormationCenter.y;
-    // La coordenada dominante indica qué borde está de cara al jugador.
+    // Justo en el polo la proyección del piloto se reduce a un punto.
+    // Usamos la fila 0 como referencia para que el redondeo no cambie de borde.
+    if (std::hypot(dx, dy) < 0.001f) {
+        return {0, -1};
+    }
     BlockFace front{};
     if (std::abs(dx) > std::abs(dy)) {
         front.x = 1;
@@ -236,12 +242,28 @@ inline BlockFace attackFace(Point3 pilot, int group) {
             front.y = -1;
         }
     }
+    return front;
+}
+
+inline BlockFace attackFace(Point3 pilot, int group, bool layered) {
+    const BlockFace front = horizontalFace(pilot);
     const BlockFace right = front.right();
     if (group == 1) {
         return right;
     }
     if (group == 2) {
         return {-right.x, -right.y};
+    }
+    // Solo el turno frontal de un volumen puede salir por el techo o la base.
+    // Desde 60° de elevación, |dz| alcanza tan(60°) veces la distancia en XY.
+    const auto center = Game3D::FormationCenter;
+    const float horizontal = std::hypot(pilot.x - center.x, pilot.y - center.y);
+    const float dz = pilot.z - center.z;
+    if (layered && std::abs(dz) > 0.0f && std::abs(dz) >= std::sqrt(3.0f) * horizontal) {
+        if (dz > 0.0f) {
+            return {0, 0, 1};
+        }
+        return {0, 0, -1};
     }
     return front;
 }
@@ -254,9 +276,9 @@ inline float departureEnd(int group, bool exitRight) {
     return -1.0f;
 }
 
-inline AttackRoute makeBlockRoute(Point3 pilot, int group, bool exitRight, bool layered, float lineZ) {
+inline std::array<Point3, 8> sideWaypoints(Point3 pilot, BlockFace face, int group, bool exitRight,
+                                         bool layered, float lineZ) {
     const auto center = Game3D::FormationCenter;
-    const BlockFace face = attackFace(pilot, group);
     const BlockFace across = face.right();
     const float end = departureEnd(group, exitRight);
     float above = 1.0f;
@@ -325,11 +347,53 @@ inline AttackRoute makeBlockRoute(Point3 pilot, int group, bool exitRight, bool 
     if (!layered) {
         after.z += above * 5.0f;
     }
+    return {before, leave, approach, pilot, flyPast, returning, dock, after};
+}
+
+inline std::array<Point3, 8> polarWaypoints(Point3 pilot, BlockFace face, bool exitRight) {
+    const auto center = Game3D::FormationCenter;
+    const auto edge = horizontalFace(pilot);
+    const auto across = edge.right();
+    const float end = departureEnd(0, exitRight);
+    // La misma maniobra sobre el techo o bajo la base. Medimos la altura
+    // hacia fuera y giramos alrededor del piloto en el plano de la capa.
+    const float gateHeight = LayerSpacing + 8.5f;
+    const float pilotHeight = std::abs(pilot.z - center.z);
+    const auto waypoint = [&](Point3 origin, float along, float depth, float height) {
+        return Point3{origin.x + end * along * across.x + depth * edge.x,
+                      origin.y + end * along * across.y + depth * edge.y, center.z + face.z * height};
+    };
+    // Apartamos las puertas de la vertical del piloto. Así, incluso en el polo,
+    // la primera nave tiene espacio para girar sin volver sobre las que la siguen.
+    const Point3 middle{(center.x + pilot.x) * 0.5f, (center.y + pilot.y) * 0.5f, center.z};
+    const float turnHeight = (gateHeight + pilotHeight) * 0.5f + 4.0f;
+    const Point3 leave = waypoint(center, 5.0f, -8.0f, gateHeight);
+    const Point3 approach = waypoint(middle, 8.0f, 0.0f, turnHeight);
+    const Point3 flyPast = waypoint(middle, -8.0f, 0.0f, turnHeight);
+    const Point3 returning = waypoint(center, -10.0f, -8.0f, gateHeight + 4.0f);
+    const Point3 dock = waypoint(center, -5.0f, -8.0f, gateHeight);
+    // Los dos controles auxiliares hacen vertical la tangente en ambas puertas.
+    Point3 before = approach;
+    Point3 after = returning;
+    before.z -= 12.0f * face.z;
+    after.z -= 12.0f * face.z;
+    return {before, leave, approach, pilot, flyPast, returning, dock, after};
+}
+
+inline AttackRoute makeBlockRoute(Point3 pilot, int group, bool exitRight, bool layered, float lineZ) {
+    const auto face = attackFace(pilot, group, layered);
+    std::array<Point3, 8> points;
+    if (face.z != 0) {
+        points = polarWaypoints(pilot, face, exitRight);
+    } else {
+        points = sideWaypoints(pilot, face, group, exitRight, layered, lineZ);
+    }
     // En órbita damos a cada radián de giro el tiempo de recorrer diez unidades.
     constexpr int stepsPerLeg = 16;
     constexpr float turnCost = 10.0f;
-    return prepareRoute({before, leave, approach, pilot, flyPast, returning, dock, after}, stepsPerLeg,
-                        turnCost);
+    auto route = prepareRoute(points, stepsPerLeg, turnCost);
+    route.outward = {static_cast<float>(face.x), static_cast<float>(face.y), static_cast<float>(face.z)};
+    return route;
 }
 
 inline AttackRoute makeAttackRoute(float side, Point3 target, bool depthColumn = false) {
@@ -404,8 +468,8 @@ inline Point3 dockingHandle(const AttackRoute& path, int gate, float direction, 
 inline Point3 orbitalDocking(const AttackRoute& path, int gate, Point3 slot, float direction, float t) {
     // El control adicional separa la nave perpendicularmente al borde antes
     // de converger con la fila. El último control conserva la tangente de la puerta.
-    const auto face = attackFace(path.points[gate], 0);
-    const Point3 outside{slot.x + 4.5f * face.x, slot.y + 4.5f * face.y, slot.z};
+    const auto face = path.outward;
+    const Point3 outside{slot.x + 4.5f * face.x, slot.y + 4.5f * face.y, slot.z + 4.5f * face.z};
     const auto handle = dockingHandle(path, gate, direction, 4.0f);
     t = std::clamp(t, 0.0f, 1.0f);
     const Point3 a = bezier(slot, slot, outside, handle, t);

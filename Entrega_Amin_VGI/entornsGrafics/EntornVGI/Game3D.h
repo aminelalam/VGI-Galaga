@@ -53,6 +53,7 @@ struct AttackRoute {
     static constexpr int Legs = 5;
     int stepsPerLeg = 0;
     std::array<FlightVector, Legs + 3> points{};
+    FlightVector outward{}; // Normal de la cara elegida en el aviso, también para el regreso.
     // Los extremos de cada tramo comparten la misma derivada respecto al nudo.
     std::array<glm::vec3, Legs + 1> tangent{};
     std::array<float, Legs> interval{};
